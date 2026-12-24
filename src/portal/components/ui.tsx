@@ -179,3 +179,13 @@ export function History({ periods, currency, onDelete }: { periods: { id: string
     </ul>
   );
 }
+
+/** Asks Cloudinary for a small version, so lists stay light. */
+export const thumbnail = (url: string, fit: "fill" | "fit" = "fill") => url.replace("/upload/", `/upload/c_${fit},w_200,h_200,q_auto,f_auto/`);
+
+export function Avatar({ name, url, size = "size-10", fit = "fill" }: { name: string; url: string | null; size?: string; fit?: "fill" | "fit" }) {
+  const shape = cn("shrink-0 rounded-full", size);
+  if (url) return <img src={thumbnail(url, fit)} alt="" loading="lazy" className={cn(shape, "bg-canvas", fit === "fit" ? "object-contain" : "object-cover")} />;
+  const initials = name.split(/\s+/).map((part) => part[0]).slice(0, 2).join("").toUpperCase();
+  return <span aria-hidden className={cn(shape, "grid place-items-center bg-brand-soft text-sm font-semibold text-brand-dark")}>{initials}</span>;
+}

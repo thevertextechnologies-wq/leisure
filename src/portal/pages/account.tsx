@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { api, useApi } from "../api";
 import { OrganizationFields } from "../components/Shell";
+import { ImageUpload } from "../components/uploads";
 import { Card, Field, Form, Input, Loading, PageHeader, PasswordInput } from "../components/ui";
 import type { Me } from "../types";
 
@@ -60,8 +61,9 @@ export function SettingsPage({ me, onChanged }: { me: Me; onChanged: () => void 
     <>
       <PageHeader title="Settings" />
       <div className="grid gap-5 lg:grid-cols-2">
-        {me.user.role === "OWNER" && <OrganizationCard onChanged={onChanged} />}
-        <Card title="Change password">
+        {me.user.role === "OWNER" && <OrganizationCard me={me} onChanged={onChanged} />}
+        {me.user.role === "OWNER" && <AccountCard me={me} onChanged={onChanged} />}
+        <Card title="Change password" className="self-start">
           <PasswordForm key={changes} isOwner={me.user.role === "OWNER"} onDone={() => setChanges(changes + 1)} />
           {changes > 0 && <p role="status" className="mt-3 text-sm text-emerald-800">Password changed. Other devices were signed out.</p>}
         </Card>
@@ -70,11 +72,26 @@ export function SettingsPage({ me, onChanged }: { me: Me; onChanged: () => void 
   );
 }
 
-function OrganizationCard({ onChanged }: { onChanged: () => void }) {
+function AccountCard({ me, onChanged }: { me: Me; onChanged: () => void }) {
+  const [saves, setSaves] = useState(0);
+  return (
+    <Card title="Your account" className="self-start">
+      <Form key={saves} submitLabel="Save account" onSubmit={async (values) => { await api("PUT", "/auth/account", values); setSaves(saves + 1); onChanged(); }}>
+        <Field label="Your name"><Input name="name" required minLength={2} maxLength={120} autoComplete="name" defaultValue={me.user.name} /></Field>
+        <Field label="Sign-in email"><Input name="email" type="email" required autoComplete="email" defaultValue={me.user.email} /></Field>
+        <Field label="Current password" hint="To confirm it's you."><PasswordInput name="currentPassword" autoComplete="current-password" required /></Field>
+      </Form>
+      {saves > 0 && <p role="status" className="mt-3 text-sm text-emerald-800">Saved. Next time, sign in with {me.user.email}.</p>}
+    </Card>
+  );
+}
+
+function OrganizationCard({ me, onChanged }: { me: Me; onChanged: () => void }) {
   const { data, error } = useApi<{ name: string; industry: string | null; phone: string | null; address: string | null }>("/organizations/current");
   const [saved, setSaved] = useState(false);
   return (
     <Card title="Organization details" className="self-start">
+      {me.uploads && <div className="mb-5"><ImageUpload label="logo" name={me.user.companyName} url={me.user.logoUrl} fit="fit" path="/organizations/current/logo" onChanged={onChanged} /></div>}
       {!data ? <Loading error={error} /> : (
         <Form submitLabel="Save" onSubmit={async (values) => { setSaved(false); await api("PUT", "/organizations/current", values); setSaved(true); onChanged(); }}>
           <OrganizationFields value={data} />

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Plus } from "lucide-react";
 import { api, useApi } from "../api";
-import { Badge, Button, Card, ConfirmModal, Empty, Field, Form, Input, Loading, Modal, money, months, PageHeader, Select, StateBadge, Textarea, day } from "../components/ui";
+import { Avatar, Badge, Button, Card, ConfirmModal, Empty, Field, Form, Input, Loading, Modal, money, months, PageHeader, Select, StateBadge, Textarea, day } from "../components/ui";
 import { Link } from "../router";
 import type { ClientRow, Me, Plan } from "../types";
 
@@ -150,7 +150,7 @@ export function ClientsPage({ onAdd }: { onAdd: () => void }) {
               {rows.map((c) => (
                 <li key={c.id}>
                   <Link href={`/clients/${c.id}`} className="-mx-2 grid items-center gap-x-4 gap-y-1 rounded-lg px-2 py-3 text-sm hover:bg-canvas sm:grid-cols-[1.5fr_1.5fr_auto_7rem]">
-                    <span className="min-w-0"><span className="block truncate font-semibold">{c.name}</span><span className="block truncate text-muted">{c.phone || c.email || "No contact details"}</span></span>
+                    <span className="flex min-w-0 items-center gap-3"><Avatar name={c.name} url={c.photoUrl} /><span className="min-w-0"><span className="block truncate font-semibold">{c.name}</span><span className="block truncate text-muted">{c.phone || c.email || "No contact details"}</span></span></span>
                     <span className="min-w-0 text-muted"><span className="block truncate">{c.membership.planName ?? "No plan"}</span>{c.membership.endDate && <span className="block">until {day(c.membership.endDate)}</span>}</span>
                     <span>{c.status === "INACTIVE" ? <Badge className="bg-slate-100 text-slate-700">Inactive</Badge> : <StateBadge state={c.membership.state} />}</span>
                     <span className="text-muted sm:text-right">{c.hasLogin ? "Has login" : "No login"}</span>

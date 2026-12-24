@@ -24,19 +24,22 @@ enum ClientStatus {
 }
 
 model Company {
-  id        String   @id @default(cuid())
-  name      String
-  industry  String?
-  phone     String?
-  address   String?
-  currency  String   @default("PKR")
-  timezone  String   @default("Asia/Karachi")
-  createdAt DateTime @default(now())
+  id           String   @id @default(cuid())
+  name         String
+  industry     String?
+  phone        String?
+  address      String?
+  currency     String   @default("PKR")
+  timezone     String   @default("Asia/Karachi")
+  logoUrl      String?
+  logoPublicId String?
+  createdAt    DateTime @default(now())
 
   memberships   OrganizationMember[]
   clients       Client[]
   plans         MembershipPlan[]
   subscriptions Subscription[]
+  files         ClientFile[]
   auditLogs     AuditLog[]
 }
 
@@ -105,12 +108,15 @@ model Client {
   emergencyContact String?
   /// Private to the owner; never sent to the client.
   notes            String?
+  photoUrl         String?
+  photoPublicId    String?
   status           ClientStatus @default(ACTIVE)
   joinedOn         DateTime     @db.Date
   createdAt        DateTime     @default(now())
   updatedAt        DateTime     @updatedAt
 
   subscriptions Subscription[]
+  files         ClientFile[]
 
   @@unique([userId, companyId])
   @@unique([id, companyId])
@@ -137,22 +143,37 @@ model MembershipPlan {
 /// One period a client signed up for. Renewing adds a row, so history is kept.
 /// Plan name and price are copied: editing a plan must not rewrite the past.
 model Subscription {
-  id        String          @id @default(cuid())
+  id        String         @id @default(cuid())
   companyId String
-  company   Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  company   Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
   clientId  String
   // The composite keys make the database itself refuse cross-organization links.
-  client    Client          @relation(fields: [clientId, companyId], references: [id, companyId], onDelete: Cascade)
+  client    Client         @relation(fields: [clientId, companyId], references: [id, companyId], onDelete: Cascade)
   planId    String
-  plan      MembershipPlan  @relation(fields: [planId, companyId], references: [id, companyId], onDelete: Restrict)
+  plan      MembershipPlan @relation(fields: [planId, companyId], references: [id, companyId], onDelete: Restrict)
   planName  String
   price     Int
-  startDate DateTime        @db.Date
-  endDate   DateTime        @db.Date // last valid day
-  createdAt DateTime        @default(now())
+  startDate DateTime       @db.Date
+  endDate   DateTime       @db.Date // last valid day
+  createdAt DateTime       @default(now())
 
   @@index([clientId, endDate])
   @@index([companyId, endDate])
+}
+
+/// A document kept for a client (ID copy, signed form). The file itself is private in Cloudinary.
+model ClientFile {
+  id        String   @id @default(cuid())
+  companyId String
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  clientId  String
+  client    Client   @relation(fields: [clientId, companyId], references: [id, companyId], onDelete: Cascade)
+  name      String
+  publicId  String   @unique
+  bytes     Int
+  createdAt DateTime @default(now())
+
+  @@index([clientId, createdAt])
 }
 
 model AuditLog {

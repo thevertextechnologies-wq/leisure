@@ -3,7 +3,7 @@ import { Building2, Check, ChevronsUpDown, IdCard, LayoutDashboard, LogOut, Menu
 import { api, errorText } from "../api";
 import { Link, usePath } from "../router";
 import type { Me } from "../types";
-import { cn, Field, Form, Input, Modal } from "./ui";
+import { cn, Field, Form, Input, Modal, thumbnail } from "./ui";
 
 const ownerNav = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -69,7 +69,7 @@ function OrganizationSwitcher({ me }: { me: Me }) {
 
   const label = (
     <>
-      <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-white/10"><Building2 size={17} /></span>
+      <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-white/10">{me.user.logoUrl ? <img src={thumbnail(me.user.logoUrl, "fit")} alt="" className="size-9 rounded-lg bg-white object-contain" /> : <Building2 size={17} />}</span>
       <span className="min-w-0 flex-1 text-left">
         <span className="block text-xs text-white/60">Organization</span>
         <span className="block truncate text-sm font-semibold">{me.user.companyName}</span>

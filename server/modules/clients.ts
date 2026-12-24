@@ -5,6 +5,7 @@ import type { Session } from "../auth/session.js";
 import { db, type Tx } from "../db.js";
 import { ApiError, isUniqueViolation } from "../errors.js";
 import type { Client, Subscription, User } from "../generated/prisma/client.js";
+import { removeImage, removePrivateFile } from "../storage.js";
 import { audit } from "./audit.js";
 import { addDays, daySchema, periodEnd, toDate, toDay, todayIn } from "./dates.js";
 
@@ -69,6 +70,7 @@ const summary = (client: Loaded, today: string) => ({
   name: client.name,
   email: client.email,
   phone: client.phone,
+  photoUrl: client.photoUrl,
   status: client.status,
   joinedOn: toDay(client.joinedOn),
   hasLogin: client.userId !== null,
@@ -92,7 +94,7 @@ export async function listClients(session: Session) {
 }
 
 export async function getClient(session: Session, id: string) {
-  const client = await db.client.findFirst({ where: { id, companyId: session.companyId }, include });
+  const client = await db.client.findFirst({ where: { id, companyId: session.companyId }, include: { ...include, files: { orderBy: { createdAt: "desc" } } } });
   if (!client) throw new ApiError(404, "Client not found");
   return {
     ...summary(client, todayIn(session.timezone)),
@@ -102,6 +104,7 @@ export async function getClient(session: Session, id: string) {
     emergencyContact: client.emergencyContact,
     notes: client.notes,
     subscriptions: history(client),
+    files: client.files.map(({ id: fileId, name, bytes, createdAt }) => ({ id: fileId, name, bytes, createdAt })),
   };
 }
 
@@ -109,9 +112,9 @@ export async function getClient(session: Session, id: string) {
 export async function getOwnProfile(session: Session) {
   const client = await db.client.findFirst({ where: { userId: session.userId, companyId: session.companyId }, include });
   if (!client) throw new ApiError(404, "Your profile was not found. Please contact the front desk.");
-  const { name, email, phone, joinedOn, membership } = summary(client, todayIn(session.timezone));
+  const { name, email, phone, photoUrl, joinedOn, membership } = summary(client, todayIn(session.timezone));
   const { phone: orgPhone, address: orgAddress } = await db.company.findUniqueOrThrow({ where: { id: session.companyId } });
-  return { name, email, phone, joinedOn, membership, subscriptions: history(client), organization: { phone: orgPhone, address: orgAddress } };
+  return { name, email, phone, photoUrl, joinedOn, membership, subscriptions: history(client), organization: { phone: orgPhone, address: orgAddress } };
 }
 
 export async function getDashboard(session: Session) {
@@ -267,8 +270,8 @@ export async function updateClient(session: Session, id: string, input: z.infer<
 }
 
 export async function deleteClient(session: Session, id: string) {
-  await db.$transaction(async (tx) => {
-    const client = await tx.client.findFirst({ where: { id, companyId: session.companyId } });
+  const deleted = await db.$transaction(async (tx) => {
+    const client = await tx.client.findFirst({ where: { id, companyId: session.companyId }, include: { files: true } });
     if (!client) throw new ApiError(404, "Client not found");
     await tx.client.delete({ where: { id } });
     if (client.userId) {
@@ -277,7 +280,9 @@ export async function deleteClient(session: Session, id: string) {
       await tx.user.deleteMany({ where: { id: client.userId, memberships: { none: {} } } });
     }
     await audit(tx, session, "client.delete", id, client.name);
+    return client;
   });
+  await Promise.all([removeImage(deleted.photoPublicId), ...deleted.files.map((f) => removePrivateFile(f.publicId))]);
 }
 
 export async function addSubscription(session: Session, id: string, input: z.infer<typeof subscriptionInput>) {

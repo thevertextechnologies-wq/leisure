@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { api, useApi } from "../api";
-import { Badge, Button, Card, ConfirmModal, day, History, Loading, PageHeader, StateBadge } from "../components/ui";
+import { FilesCard, ImageUpload } from "../components/uploads";
+import { Avatar, Badge, Button, Card, ConfirmModal, day, History, Loading, PageHeader, StateBadge } from "../components/ui";
 import { Link, navigate } from "../router";
 import type { ClientDetail, Me, Membership, Period } from "../types";
 import { EditClientModal, LoginModal, RenewModal, type Credentials } from "./client-forms";
@@ -40,6 +41,7 @@ export function ClientPage({ me, id, onCredentials }: { me: Me; id: string; onCr
       />
       <div className="grid items-start gap-5 lg:grid-cols-3">
         <Card title="Details" className="lg:col-span-2">
+          {me.uploads ? <div className="mb-5"><ImageUpload label="photo" name={client.name} url={client.photoUrl} path={`/clients/${id}/photo`} onChanged={reload} /></div> : client.photoUrl && <div className="mb-5"><Avatar name={client.name} url={client.photoUrl} size="size-20" /></div>}
           <dl className="grid gap-4 sm:grid-cols-2">
             {details.map(([label, value]) => (
               <div key={label} className={label === "Private notes" ? "sm:col-span-2" : undefined}>
@@ -64,6 +66,7 @@ export function ClientPage({ me, id, onCredentials }: { me: Me; id: string; onCr
           </Card>
         </div>
         <Card title="Membership history" className="lg:col-span-3"><History periods={client.subscriptions} currency={me.user.currency} onDelete={(remove) => setOpen({ remove })} /></Card>
+        {(me.uploads || client.files.length > 0) && <div className="lg:col-span-3"><FilesCard clientId={id} files={client.files} canUpload={me.uploads} onChanged={reload} /></div>}
       </div>
 
       {open === "edit" && <EditClientModal client={client} onClose={close} onSaved={saved} />}
@@ -81,7 +84,7 @@ export function ClientPage({ me, id, onCredentials }: { me: Me; id: string; onCr
   );
 }
 
-type Own = { name: string; email: string | null; phone: string | null; joinedOn: string; membership: Membership; subscriptions: Period[]; organization: { phone: string | null; address: string | null } };
+type Own = { name: string; email: string | null; phone: string | null; photoUrl: string | null; joinedOn: string; membership: Membership; subscriptions: Period[]; organization: { phone: string | null; address: string | null } };
 
 /** The client's own portal: read-only. */
 export function MyMembershipPage({ me }: { me: Me }) {
@@ -90,7 +93,7 @@ export function MyMembershipPage({ me }: { me: Me }) {
   const { organization } = data;
   return (
     <>
-      <PageHeader title={`Hello, ${data.name}`} subtitle={`${me.user.companyName}, client since ${day(data.joinedOn)}`} />
+      <PageHeader title={<span className="flex items-center gap-3">{data.photoUrl && <Avatar name={data.name} url={data.photoUrl} size="size-14" />}Hello, {data.name}</span>} subtitle={`${me.user.companyName}, client since ${day(data.joinedOn)}`} />
       <div className="grid items-start gap-5 lg:grid-cols-2">
         <Card title="My membership"><MembershipSummary membership={data.membership} /></Card>
         <Card title={`Contact ${me.user.companyName}`}>

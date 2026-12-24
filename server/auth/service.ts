@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { db } from "../db.js";
-import { ApiError } from "../errors.js";
+import { ApiError, isUniqueViolation } from "../errors.js";
 import { checkPassword, hashPassword, ownerPasswordSchema, passwordSchema } from "./passwords.js";
 import { startSession, type Session } from "./session.js";
 
@@ -21,6 +21,22 @@ export async function login(input: z.infer<typeof loginInput>) {
 
   await db.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
   return startSession(user.id, membership.id);
+}
+
+export const ownAccountInput = z.object({
+  name: z.string().trim().min(2, "Enter your name").max(120),
+  email: emailSchema,
+  currentPassword: z.string().min(1, "Enter your current password").max(200),
+});
+
+/** The owner changes their own name and sign-in email. A client's email is managed by the owner. */
+export async function updateOwnAccount(session: Session, { currentPassword, ...data }: z.infer<typeof ownAccountInput>) {
+  const user = await db.user.findUniqueOrThrow({ where: { id: session.userId } });
+  if (!(await checkPassword(currentPassword, user.passwordHash))) throw new ApiError(400, "Your current password is not correct");
+  await db.user.update({ where: { id: user.id }, data }).catch((error: unknown) => {
+    if (isUniqueViolation(error)) throw new ApiError(409, "This email is already used by another login");
+    throw error;
+  });
 }
 
 export const changePasswordInput = z.object({ currentPassword: z.string().min(1).max(200), newPassword: z.string() });

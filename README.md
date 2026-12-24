@@ -31,9 +31,14 @@ For the local database, `DATABASE_URL` and `DIRECT_URL` are both
 
 Every query in `server/modules` must filter on `session.companyId`.
 
-## Deploy (Vercel + Supabase)
+## Files
 
-Set `DATABASE_URL`, `DIRECT_URL`, `AUTH_SECRET` and `APP_URL` (the exact public address), run
+Photos, logos and client documents are stored in Cloudinary (`server/storage.ts`); the database keeps only
+the reference. Documents are private and open through links that expire after 5 minutes.
+
+## Deploy (Vercel + Neon or Supabase)
+
+Set `DATABASE_URL`, `DIRECT_URL`, `AUTH_SECRET`, the three `CLOUDINARY_` values and `APP_URL` (the exact public address), run
 `npm run db:deploy` and `npm run db:seed` against the production database, then deploy.
 Run `npm run build` and commit `api/portal.js` after server changes.
 

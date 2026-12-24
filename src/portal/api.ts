@@ -11,13 +11,15 @@ let companyId: string | null = null;
 export const setCompanyId = (id: string | null) => (companyId = id);
 
 export async function api<T = unknown>(method: string, path: string, body?: unknown): Promise<T> {
+  const file = body instanceof Blob ? body : null;
   const res = await fetch(`/api/v1${path}`, {
     method,
     headers: {
-      ...(body === undefined ? {} : { "content-type": "application/json" }),
+      ...(body === undefined ? {} : { "content-type": file ? "application/octet-stream" : "application/json" }),
+      ...(body instanceof File ? { "x-file-name": encodeURIComponent(body.name.slice(-150)) } : {}),
       ...(companyId ? { "x-company-id": companyId } : {}),
     },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    body: file ?? (body === undefined ? undefined : JSON.stringify(body)),
   }).catch(() => {
     throw new RequestError("Could not reach the server. Check your connection.", 0);
   });

@@ -1,6 +1,7 @@
 /** Bridges Node's (req, res), used by Vercel and the Vite dev server, to router.ts. */
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { dispatch } from "./router.js";
+import { MAX_FILE_BYTES } from "./storage.js";
 
 export default async function handler(req: IncomingMessage, res: ServerResponse) {
   const url = new URL(req.url ?? "/", "http://internal");
@@ -12,9 +13,11 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
   let size = 0;
   for await (const chunk of req) {
     size += chunk.length;
-    if (size > 1024 * 1024) {
+    if (size > MAX_FILE_BYTES) {
       res.statusCode = 413;
-      res.end();
+      res.setHeader("Content-Type", "application/json");
+      res.setHeader("Connection", "close");
+      res.end(JSON.stringify({ error: "Files can be at most 4 MB" }));
       return;
     }
     chunks.push(chunk);

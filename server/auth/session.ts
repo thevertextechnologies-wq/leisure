@@ -15,6 +15,7 @@ export type Session = {
   membershipId: string;
   companyId: string;
   companyName: string;
+  logoUrl: string | null;
   currency: string;
   timezone: string;
   role: Role;
@@ -72,6 +73,7 @@ export async function getSession(req: Request): Promise<Session | null> {
     membershipId: membership.id,
     companyId: membership.companyId,
     companyName: membership.company.name,
+    logoUrl: membership.company.logoUrl,
     currency: membership.company.currency,
     timezone: membership.company.timezone,
     role: membership.role,

@@ -2,6 +2,7 @@
 import { getSession } from "./auth/session.js";
 import { ApiError, toErrorResponse } from "./errors.js";
 import { routes } from "./routes.js";
+import { MAX_FILE_BYTES } from "./storage.js";
 
 const PREFIX = "/api/v1";
 const MAX_BODY_BYTES = 64 * 1024;
@@ -30,6 +31,13 @@ async function readJson(req: Request) {
   }
 }
 
+async function readFile(req: Request) {
+  const bytes = new Uint8Array(await req.arrayBuffer());
+  if (!bytes.length) throw new ApiError(400, "Choose a file");
+  if (bytes.length > MAX_FILE_BYTES) throw new ApiError(413, "Files can be at most 4 MB");
+  return bytes;
+}
+
 export async function dispatch(req: Request): Promise<Response> {
   try {
     const { pathname } = new URL(req.url);
@@ -42,7 +50,7 @@ export async function dispatch(req: Request): Promise<Response> {
 
     assertSameOrigin(req);
     const { route, params } = found;
-    const ctx = { req, params, body: () => readJson(req) };
+    const ctx = { req, params, body: () => readJson(req), file: () => readFile(req) };
 
     let result: unknown;
     if (route.access === "public") {
