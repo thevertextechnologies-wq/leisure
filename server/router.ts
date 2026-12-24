@@ -1,6 +1,8 @@
 /** Finds the route, then checks origin, sign-in, role and organization before running it. */
+import { enforceRateLimit } from "./auth/rate-limit.js";
 import { getSession } from "./auth/session.js";
 import { ApiError, toErrorResponse } from "./errors.js";
+import { runOnce } from "./idempotency.js";
 import { routes } from "./routes.js";
 import { MAX_FILE_BYTES } from "./storage.js";
 
@@ -24,6 +26,8 @@ function assertSameOrigin(req: Request) {
 async function readJson(req: Request) {
   const text = await req.text();
   if (text.length > MAX_BODY_BYTES) throw new ApiError(413, "That request is too large");
+  // The database cannot store the zero character, and nobody can type it.
+  if (text.includes("\\u0000")) throw new ApiError(400, "Invalid request");
   try {
     return JSON.parse(text) as unknown;
   } catch {
@@ -40,7 +44,8 @@ async function readFile(req: Request) {
 
 export async function dispatch(req: Request): Promise<Response> {
   try {
-    const { pathname } = new URL(req.url);
+    const { pathname, search } = new URL(req.url);
+    if (/%00/.test(pathname + search)) throw new ApiError(400, "Invalid request");
     const matches = compiled.flatMap(({ route, regex }) => {
       const hit = regex.exec(pathname);
       return hit ? [{ route, params: { ...hit.groups } }] : [];
@@ -61,8 +66,11 @@ export async function dispatch(req: Request): Promise<Response> {
       if (session.mustChangePassword && !PASSWORD_CHANGE_ALLOWED.has(route.pattern)) {
         throw new ApiError(403, "Please change your password to continue", "PASSWORD_CHANGE_REQUIRED");
       }
-      if (route.access !== "any" && session.role !== route.access.toUpperCase()) {
+      if (route.access !== "any" && !route.access.includes(session.role)) {
         throw new ApiError(403, "You don't have permission for this");
+      }
+      if (route.module && !session.modules.includes(route.module)) {
+        throw new ApiError(403, "This module is turned off for this organization");
       }
       // The active organization is shared by all tabs. If another tab switched it,
       // refuse, so nothing is read from or saved to the wrong organization.
@@ -70,7 +78,12 @@ export async function dispatch(req: Request): Promise<Response> {
       if (expected && expected !== session.companyId) {
         throw new ApiError(409, "You switched organization in another tab", "ORGANIZATION_CHANGED");
       }
-      result = await route.handle({ ...ctx, session });
+      const file = async () => {
+        await enforceRateLimit(`upload:${session.userId}`, 100, 15 * 60 * 1000);
+        return ctx.file();
+      };
+      const work = () => route.handle({ ...ctx, session, file });
+      result = await (route.secret ? work() : runOnce(session, req, work));
     }
     return result instanceof Response ? result : Response.json(result ?? { ok: true });
   } catch (error) {

@@ -67,9 +67,10 @@ function detectType(bytes: Uint8Array): "jpg" | "png" | "webp" | "pdf" | null {
   return null;
 }
 
+export const isImage = (bytes: Uint8Array) => ![null, "pdf"].includes(detectType(bytes));
+
 export async function uploadImage(folder: string, bytes: Uint8Array<ArrayBuffer>) {
-  const type = detectType(bytes);
-  if (!type || type === "pdf") throw new ApiError(400, "Choose a JPG, PNG or WebP image");
+  if (!isImage(bytes)) throw new ApiError(400, "Choose a JPG, PNG or WebP image");
   const publicId = `leisure/${folder}/${randomUUID()}`;
   const { secure_url } = await post("image/upload", { public_id: publicId }, bytes);
   if (!secure_url) throw new ApiError(502, "The file storage refused the request. Please try again.");

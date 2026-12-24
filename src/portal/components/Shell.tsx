@@ -1,20 +1,60 @@
-import { useState, type ReactNode } from "react";
-import { Building2, Check, ChevronsUpDown, IdCard, LayoutDashboard, LogOut, Menu, Plus, Settings, Tags, Users } from "lucide-react";
-import { api, errorText } from "../api";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Activity, BarChart3, Building2, CalendarDays, ChevronDown, Clock, CreditCard, Dumbbell, IdCard, KanbanSquare, LayoutDashboard, Languages, LogOut, MapPin, Megaphone, Menu, MessagesSquare, Plus, ScanLine, Settings, Sparkles, Tags, TicketCheck, UserCog, Users } from "lucide-react";
+import { countries, DESK, MANAGERS, roleLabels, TEAM, type ModuleKey, type Role } from "../../../shared/config";
+import { api, errorText, prefetch, useApi, usePolling } from "../api";
+import { currentPosition } from "../geo";
+import { language, type Language, languages, setLanguage, t } from "../i18n";
 import { Link, usePath } from "../router";
 import type { Me } from "../types";
-import { cn, Field, Form, Input, Modal, thumbnail } from "./ui";
+import { Assistant } from "./assistant";
+import { Avatar, Button, cn, Field, Form, Input, Modal, Select, thumbnail, toast, Toasts } from "./ui";
 
-const ownerNav = [
-  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/clients", label: "Clients", icon: Users },
-  { href: "/plans", label: "Membership plans", icon: Tags },
-  { href: "/settings", label: "Settings", icon: Settings },
+type NavItem = { href: string; label: string; icon: typeof Users; roles: Role[]; module?: ModuleKey };
+const CLIENT: Role[] = ["CLIENT"];
+const EVERYONE: Role[] = [...TEAM, "CLIENT"];
+const navigation: { title: string; items: NavItem[] }[] = [
+  { title: "", items: [
+    { href: "/dashboard", label: t("Command Centre"), icon: LayoutDashboard, roles: TEAM },
+    { href: "/membership", label: t("My profile"), icon: IdCard, roles: CLIENT },
+  ] },
+  { title: t("Clients"), items: [
+    { href: "/clients", label: t("Clients"), icon: Users, roles: DESK },
+    { href: "/checkins", label: t("Check-ins"), icon: ScanLine, roles: DESK, module: "checkins" },
+    { href: "/training", label: t("Training"), icon: Dumbbell, roles: TEAM, module: "training" },
+    { href: "/classes", label: t("Classes"), icon: CalendarDays, roles: EVERYONE, module: "classes" },
+    { href: "/plans", label: t("Membership plans"), icon: Tags, roles: DESK },
+    { href: "/payments", label: t("Payments"), icon: CreditCard, roles: DESK, module: "payments" },
+  ] },
+  { title: t("Team"), items: [
+    { href: "/boards", label: t("Task boards"), icon: KanbanSquare, roles: TEAM, module: "tasks" },
+    { href: "/chat", label: t("Messages"), icon: MessagesSquare, roles: TEAM, module: "chat" },
+    { href: "/tickets", label: t("Tickets"), icon: TicketCheck, roles: EVERYONE, module: "tickets" },
+    { href: "/announcements", label: t("Announcements"), icon: Megaphone, roles: EVERYONE, module: "announcements" },
+    { href: "/attendance", label: t("Attendance"), icon: Clock, roles: TEAM, module: "attendance" },
+    { href: "/staff", label: t("Staff"), icon: UserCog, roles: MANAGERS, module: "staff" },
+  ] },
+  { title: t("Manage"), items: [
+    { href: "/reports", label: t("Reports"), icon: BarChart3, roles: MANAGERS, module: "reports" },
+    { href: "/activity", label: t("Activity log"), icon: Activity, roles: ["OWNER"] },
+    { href: "/settings", label: t("Settings"), icon: Settings, roles: EVERYONE },
+  ] },
 ];
-const clientNav = [
-  { href: "/membership", label: "My membership", icon: IdCard },
-  { href: "/settings", label: "Settings", icon: Settings },
-];
+
+export const canOpen = (me: Me, path: string) => {
+  const item = navigation.flatMap((g) => g.items).find((i) => path === i.href || path.startsWith(`${i.href}/`));
+  return !!item && item.roles.includes(me.user.role) && (!item.module || me.user.modules.includes(item.module));
+};
+
+/** What a screen loads first, so its menu item can start loading it early. */
+const firstRequests: Record<string, string> = {
+  "/": "/dashboard", "/dashboard": "/dashboard", "/membership": "/my/membership", "/clients": "/clients", "/checkins": "/clients", "/plans": "/plans", "/payments": "/payments", "/boards": "/boards",
+  "/chat": "/chat", "/tickets": "/tickets", "/announcements": "/announcements", "/attendance": "/my/attendance", "/staff": "/staff", "/reports": "/reports",
+};
+export const screenData = (path: string): string | undefined => firstRequests[path];
+const warm = (path: string) => {
+  const request = screenData(path);
+  if (request) prefetch(request);
+};
 
 /** Full reload: every screen starts clean in the newly active organization. */
 const openHome = () => window.location.assign("/");
@@ -22,96 +62,111 @@ const openHome = () => window.location.assign("/");
 export function Shell({ me, children }: { me: Me; children: ReactNode }) {
   const path = usePath();
   const [menu, setMenu] = useState(false);
-  const nav = me.user.role === "OWNER" ? ownerNav : clientNav;
+  const [assistant, setAssistant] = useState(false);
+  const isTeam = me.user.role !== "CLIENT";
+  const groups = navigation
+    .map((group) => ({ ...group, title: isTeam ? group.title : "", items: group.items.filter((item) => canOpen(me, item.href)) }))
+    .filter((group) => group.items.length);
 
   return (
-    <div className="min-h-dvh lg:pl-64">
-      <header className="flex items-center gap-3 bg-side px-4 py-3 text-white lg:hidden">
-        <button type="button" onClick={() => setMenu(true)} aria-label="Open menu" className="grid size-10 place-items-center rounded-lg hover:bg-white/10"><Menu size={20} /></button>
-        <span className="truncate font-semibold">{me.user.companyName}</span>
-      </header>
-      {menu && <div className="fixed inset-0 z-20 bg-black/40 lg:hidden" onClick={() => setMenu(false)} />}
+    <div className="min-h-dvh print:ps-0 lg:ps-[272px]">
+      <Backdrop />
+      <Toasts />
+      {menu && <div className="fixed inset-0 z-30 bg-navy-deep/50 lg:hidden" onClick={() => setMenu(false)} />}
 
-      <aside className={cn("fixed inset-y-0 left-0 z-30 flex w-64 flex-col bg-side p-4 text-white transition-transform lg:visible lg:translate-x-0", !menu && "invisible -translate-x-full")}>
-        <div className="flex items-center gap-2.5 px-2 pb-5 pt-1 text-lg font-bold">
-          <img src="/favicon.svg" alt="" className="size-8" /> Leisure CRM
+      <aside className={cn("dark-panel fixed inset-y-3 start-3 z-40 flex w-[248px] flex-col rounded-3xl p-4 shadow-[0_24px_60px_-20px_rgb(15_19_26/0.7)] ring-1 ring-white/10 transition-transform duration-300 lg:visible", !menu && "invisible max-lg:-translate-x-[110%] max-lg:rtl:translate-x-[110%]")}>
+        <div className="flex items-center gap-2.5 px-1 pb-4 text-lg font-bold"><img src="/favicon.svg" alt="" className="size-9" /> {t("Leisure CRM")}</div>
+        <div className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/5 p-2.5">
+          {me.user.logoUrl ? <img src={thumbnail(me.user.logoUrl, "fit")} alt="" className="size-9 rounded-xl bg-silk object-contain" /> : <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-gold/15 text-gold"><Building2 size={17} /></span>}
+          <span className="min-w-0"><span className="block truncate text-sm font-semibold">{me.user.companyName}</span><span className="block text-xs text-white/65">{t(roleLabels[me.user.role])}</span></span>
         </div>
-        <OrganizationSwitcher me={me} />
-        <nav className="mt-5 flex-1 space-y-1 overflow-y-auto">
-          {nav.map(({ href, label, icon: Icon }) => {
-            const active = path === href || path.startsWith(`${href}/`);
-            return (
-              <Link key={href} href={href} onClick={() => setMenu(false)} aria-current={active ? "page" : undefined} className={cn("flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium", active ? "bg-brand text-white" : "text-white/75 hover:bg-white/10 hover:text-white")}>
-                <Icon size={18} /> {label}
-              </Link>
-            );
-          })}
-        </nav>
-        <div className="border-t border-white/15 pt-3">
-          <div className="px-3 pb-2 text-sm">
-            <div className="truncate font-medium">{me.user.name}</div>
-            <div className="truncate text-white/60">{me.user.email}</div>
-          </div>
-          <button type="button" onClick={() => api("POST", "/auth/logout").finally(openHome)} className="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-sm text-white/75 hover:bg-white/10 hover:text-white"><LogOut size={18} /> Log out</button>
-        </div>
+        <Nav groups={groups} path={path} isTeam={isTeam} onNavigate={() => setMenu(false)} />
       </aside>
-      <main className="mx-auto max-w-6xl p-4 sm:p-6 lg:p-8">{children}</main>
+
+      <header className="no-print sticky top-0 z-20 px-3 pt-3 sm:px-5 lg:px-6">
+        <div className="glass flex items-center gap-2 rounded-full p-1.5">
+          <button type="button" onClick={() => setMenu(true)} aria-label={t("Open menu")} className="grid size-10 shrink-0 place-items-center rounded-full hover:bg-gold-soft lg:hidden"><Menu size={20} /></button>
+          <div className="min-w-0 flex-1"><span className="block truncate px-1 text-sm font-semibold lg:hidden">{me.user.companyName}</span><OrganizationTabs me={me} className="max-lg:hidden" /></div>
+          {isTeam ? me.user.modules.includes("attendance") && <ClockButton /> : me.user.modules.includes("checkins") && <CheckInButton />}
+          {isTeam && me.assistant && me.user.modules.includes("assistant") && <Button variant="dark" aria-expanded={assistant} onClick={() => setAssistant(!assistant)} aria-label={t("AI assistant")} className="max-sm:size-10 max-sm:p-0!"><Sparkles size={16} className="text-gold" /><span className="max-sm:hidden">{t("Ask AI")}</span></Button>}
+          <ProfileMenu me={me} />
+        </div>
+        <OrganizationTabs me={me} className="mt-2 lg:hidden" />
+      </header>
+      {assistant && <Assistant me={me} onClose={() => setAssistant(false)} />}
+      <main className="mx-auto max-w-7xl px-3 pb-10 pt-6 sm:px-5 lg:px-6">{children}</main>
     </div>
   );
 }
 
-function OrganizationSwitcher({ me }: { me: Me }) {
-  const [open, setOpen] = useState(false);
-  const [adding, setAdding] = useState(false);
-  const [error, setError] = useState("");
-  const isOwner = me.user.role === "OWNER";
-  const canOpen = isOwner || me.organizations.length > 1;
+/** Soft moving light behind everything. */
+export const Backdrop = () => (
+  <div aria-hidden className="no-print pointer-events-none fixed inset-0 -z-10 overflow-hidden bg-[linear-gradient(120deg,#f6f3ea,#fbf8f1_48%,#fdf1e6)]">
+    <div className="absolute -left-[12%] -top-[22%] size-[70vmax] animate-float rounded-full bg-[radial-gradient(circle,rgb(218_72_56/0.13),transparent_62%)]" />
+    <div className="absolute -bottom-[28%] -right-[16%] size-[65vmax] animate-float rounded-full bg-[radial-gradient(circle,rgb(53_114_166/0.15),transparent_62%)] [animation-delay:-7s]" />
+  </div>
+);
 
-  const label = (
-    <>
-      <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-white/10">{me.user.logoUrl ? <img src={thumbnail(me.user.logoUrl, "fit")} alt="" className="size-9 rounded-lg bg-white object-contain" /> : <Building2 size={17} />}</span>
-      <span className="min-w-0 flex-1 text-left">
-        <span className="block text-xs text-white/60">Organization</span>
-        <span className="block truncate text-sm font-semibold">{me.user.companyName}</span>
-      </span>
-    </>
-  );
-  if (!canOpen) return <div className="flex items-center gap-3 rounded-lg border border-white/15 p-2.5">{label}</div>;
-
+function Nav({ groups, path, isTeam, onNavigate }: { groups: { title: string; items: NavItem[] }[]; path: string; isTeam: boolean; onNavigate: () => void }) {
   return (
-    <div className="relative" onKeyDown={(e) => e.key === "Escape" && setOpen(false)}>
-      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex w-full items-center gap-3 rounded-lg border border-white/15 p-2.5 hover:bg-white/10">
-        {label}
-        <ChevronsUpDown size={16} className="shrink-0 text-white/60" />
-      </button>
-      {open && (
-        <>
-          <div className="fixed inset-0 z-10" onClick={() => setOpen(false)} />
-          <div className="absolute inset-x-0 top-full z-20 mt-1.5 rounded-lg bg-white p-1.5 text-ink shadow-xl">
-            {me.organizations.map((org) => (
-              <button
-                key={org.membershipId}
-                type="button"
-                disabled={org.isActive}
-                onClick={() => api("POST", "/organizations/switch", { membershipId: org.membershipId }).then(openHome, (e) => setError(errorText(e)))}
-                className="flex min-h-11 w-full items-center justify-between gap-2 rounded-md px-3 text-left text-sm enabled:hover:bg-canvas"
-              >
-                <span className="min-w-0"><span className="block truncate font-medium">{org.name}</span>{org.industry && <span className="block truncate text-xs text-muted">{org.industry}</span>}</span>
-                {org.isActive && <Check size={16} className="shrink-0 text-brand" />}
-              </button>
-            ))}
-            {error && <p role="alert" className="px-3 py-2 text-sm text-red-700">{error}</p>}
-            {isOwner && (
-              <button type="button" onClick={() => { setOpen(false); setAdding(true); }} className="mt-1 flex min-h-11 w-full items-center gap-2 rounded-md border-t border-line px-3 text-sm font-semibold text-brand hover:bg-canvas"><Plus size={16} /> Add organization</button>
-            )}
-          </div>
-        </>
-      )}
+    <nav className="-me-2 mt-4 flex-1 space-y-4 overflow-y-auto pe-2 [scrollbar-color:rgb(241_169_52/0.5)_transparent]">
+      {isTeam ? <WithBadges>{(badges) => <Groups {...{ groups, path, onNavigate, badges }} />}</WithBadges> : <Groups {...{ groups, path, onNavigate }} badges={{}} />}
+    </nav>
+  );
+}
+
+function WithBadges({ children }: { children: (badges: Record<string, number>) => ReactNode }) {
+  const { data, reload } = useApi<Record<string, number>>("/badges");
+  const path = usePath();
+  usePolling(reload, 30);
+  useEffect(reload, [path, reload]);
+  return children(data ?? {});
+}
+
+function Groups({ groups, path, onNavigate, badges }: { groups: { title: string; items: NavItem[] }[]; path: string; onNavigate: () => void; badges: Record<string, number> }) {
+  return groups.map((group, g) => (
+    <div key={g}>
+      {group.title && <p className="mb-1.5 px-3 text-xs font-semibold text-white/55">{group.title}</p>}
+      <ul className="space-y-0.5">
+        {group.items.map(({ href, label, icon: Icon }, i) => {
+          const active = path === href || path.startsWith(`${href}/`);
+          return (
+            <li key={href} className="animate-reveal" style={{ animationDelay: `${(g * 4 + i) * 10}ms` }}>
+              <Link href={href} onClick={onNavigate} onPointerEnter={() => warm(href)} onPointerDown={() => warm(href)} onFocus={() => warm(href)} aria-current={active ? "page" : undefined} className={cn("group flex min-h-10 items-center gap-3 rounded-2xl px-2.5 text-sm font-medium transition", active ? "bg-white/15 shadow-[inset_3px_0_0_0_var(--color-gold)] rtl:shadow-[inset_-3px_0_0_0_var(--color-gold)]" : "text-white/80 hover:bg-white/10 hover:text-white")}>
+                <span className={cn("grid size-7 shrink-0 place-items-center rounded-full transition", active ? "bg-gold text-navy-deep shadow-[0_0_18px_rgb(241_169_52/0.55)]" : "bg-white/10 group-hover:text-gold")}><Icon size={15} /></span>
+                <span className="flex-1">{label}</span>
+                {!!badges[href] && <span className="grid min-w-5 place-items-center rounded-full bg-gold px-1.5 text-xs font-bold text-navy-deep">{badges[href]}<span className="sr-only">{" "}{t("new")}</span></span>}
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  ));
+}
+
+/** One tab per organization. Only the owner can add more. */
+function OrganizationTabs({ me, className }: { me: Me; className?: string }) {
+  const [adding, setAdding] = useState(false);
+  const isOwner = me.user.role === "OWNER";
+  if (!isOwner && me.organizations.length < 2) return null;
+  return (
+    <div className={cn("no-scrollbar flex items-center gap-1.5 overflow-x-auto p-0.5", className)}>
+      <div role="group" aria-label={t("Organization")} className="glass-inset flex shrink-0 rounded-full p-1">
+        {me.organizations.map((org) => (
+          <button
+            key={org.membershipId} type="button" aria-pressed={org.isActive}
+            onClick={() => !org.isActive && api("POST", "/organizations/switch", { membershipId: org.membershipId }).then(openHome, (e) => toast(errorText(e), true))}
+            className={cn("min-h-8 max-w-48 truncate rounded-full px-4 text-sm font-semibold transition", org.isActive ? "bg-navy text-silk shadow-md" : "text-muted hover:text-ink")}
+          >{org.name}</button>
+        ))}
+      </div>
+      {isOwner && <button type="button" onClick={() => setAdding(true)} aria-label={t("Add organization")} className="grid size-9 shrink-0 place-items-center rounded-full text-brand hover:bg-gold-soft"><Plus size={18} /></button>}
       {adding && (
-        <Modal title="Add organization" onClose={() => setAdding(false)}>
-          <Form submitLabel="Add organization" onSubmit={(values) => api("POST", "/organizations", values).then(openHome)}>
+        <Modal title={t("Add organization")} onClose={() => setAdding(false)}>
+          <Form submitLabel={t("Add organization")} onSubmit={(values) => api("POST", "/organizations", values).then(openHome)}>
             <OrganizationFields />
-            <p className="text-sm text-muted">It starts empty, with its own clients and plans. You will be switched to it.</p>
+            <p className="text-sm text-muted">{t("It starts empty, with its own clients, staff and plans. You will be switched to it.")}</p>
           </Form>
         </Modal>
       )}
@@ -119,13 +174,99 @@ function OrganizationSwitcher({ me }: { me: Me }) {
   );
 }
 
-export function OrganizationFields({ value }: { value?: { name: string; industry: string | null; phone: string | null; address: string | null } }) {
+/** Pages showing attendance refresh when someone clocks in or out. */
+export const CLOCK_EVENT = "leisure:clock";
+
+function ClockButton() {
+  const { data, reload } = useApi<{ open: { clockInAt: string; inLocation: string | null } | null }>("/my/attendance");
+  const [busy, setBusy] = useState(false);
+  const [now, setNow] = useState(Date.now());
+  const open = data?.open;
+  usePolling(reload, 300);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
+  if (!data) return null;
+  async function toggle() {
+    setBusy(true);
+    try {
+      await api("POST", `/my/attendance/${open ? "clock-out" : "clock-in"}`, await currentPosition());
+      toast(open ? t("Clocked out") : t("Clocked in"));
+      window.dispatchEvent(new Event(CLOCK_EVENT));
+    } catch (e) {
+      toast(errorText(e), true);
+    }
+    reload();
+    setNow(Date.now());
+    setBusy(false);
+  }
+  const minutes = open ? Math.max(0, Math.floor((now - Date.parse(open.clockInAt)) / 60_000)) : 0;
+  return (
+    <Button variant={open ? "dark" : "primary"} disabled={busy} onClick={toggle} title={open?.inLocation ? t("At {inLocation}", { inLocation: open.inLocation }) : undefined}>
+      {open ? <span aria-hidden className="size-2 animate-pulse rounded-full bg-leaf" /> : <MapPin size={16} />}
+      {busy ? t("Locating…") : open ? <>{t("Clock out")}<span className="font-normal tabular-nums text-silk/80 max-sm:hidden">{Math.floor(minutes / 60)}:{String(minutes % 60).padStart(2, "0")}</span></> : t("Clock in")}
+    </Button>
+  );
+}
+
+function CheckInButton() {
+  const [busy, setBusy] = useState(false);
+  return (
+    <Button variant="primary" disabled={busy} onClick={async () => {
+      setBusy(true);
+      try {
+        const { location } = await api<{ location: string }>("POST", "/my/checkin", await currentPosition());
+        toast(t("Checked in at {location}. Enjoy your workout!", { location }));
+      } catch (e) {
+        toast(errorText(e), true);
+      }
+      setBusy(false);
+    }}><MapPin size={16} /> {busy ? t("Locating…") : t("Check in")}</Button>
+  );
+}
+
+function ProfileMenu({ me }: { me: Me }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: PointerEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
+    document.addEventListener("pointerdown", close);
+    return () => document.removeEventListener("pointerdown", close);
+  }, [open]);
+  return (
+    <div ref={box} className="relative" onKeyDown={(e) => e.key === "Escape" && setOpen(false)}>
+      <button type="button" aria-expanded={open} aria-label={t("Your account")} onClick={() => setOpen(!open)} className="flex items-center gap-2 rounded-full p-0.5 pe-2 hover:bg-gold-soft">
+        <Avatar name={me.user.name} url={me.user.photoUrl} size="size-9" /><span className="max-w-32 truncate text-sm font-semibold max-md:hidden">{me.user.name}</span><ChevronDown size={15} />
+      </button>
+      {open && (
+        <div className="absolute end-0 top-full mt-3 w-64 animate-pop rounded-3xl bg-silk p-2 shadow-2xl ring-1 ring-navy/10">
+          <div className="flex items-center gap-3 p-3"><Avatar name={me.user.name} url={me.user.photoUrl} /><span className="min-w-0 text-sm"><span className="block truncate font-semibold">{me.user.name}</span><span className="block truncate text-muted"><bdi>{me.user.email}</bdi></span></span></div>
+          <Link href="/settings" onClick={() => setOpen(false)} className="flex min-h-11 items-center gap-3 rounded-2xl px-3 text-sm font-medium hover:bg-gold-soft"><Settings size={17} /> {t("Settings and picture")}</Link>
+          <label className="flex min-h-11 items-center gap-3 rounded-2xl px-3 text-sm font-medium hover:bg-gold-soft"><Languages size={17} /><span className="sr-only">{t("Language")}</span><LanguageSelect className="flex-1" /></label>
+          <button type="button" onClick={() => api("POST", "/auth/logout").finally(openHome)} className="flex min-h-11 w-full items-center gap-3 rounded-2xl px-3 text-sm font-medium text-red-700 hover:bg-red-50"><LogOut size={17} /> {t("Log out")}</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export const LanguageSelect = ({ className }: { className?: string }) => (
+  <select aria-label={t("Language")} value={language} onChange={(e) => setLanguage(e.target.value as Language)} className={cn("min-h-10 bg-transparent font-semibold outline-none", className)}>
+    {Object.entries(languages).map(([key, name]) => <option key={key} value={key} lang={key}>{name}</option>)}
+  </select>
+);
+
+export function OrganizationFields({ value }: { value?: { name: string; industry: string | null; phone: string | null; address: string | null; country: string; trn: string | null } }) {
   return (
     <div className="grid gap-4 sm:grid-cols-2">
-      <Field label="Name"><Input name="name" required minLength={2} maxLength={100} defaultValue={value?.name} /></Field>
-      <Field label="Type of business"><Input name="industry" maxLength={60} placeholder="e.g. Gym" defaultValue={value?.industry ?? ""} /></Field>
-      <Field label="Phone"><Input name="phone" type="tel" maxLength={30} defaultValue={value?.phone ?? ""} /></Field>
-      <Field label="Address"><Input name="address" maxLength={300} defaultValue={value?.address ?? ""} /></Field>
+      <Field label={t("Name")}><Input name="name" required minLength={2} maxLength={100} defaultValue={value?.name} /></Field>
+      <Field label={t("Type of business")}><Input name="industry" maxLength={60} placeholder="e.g. Gym" defaultValue={value?.industry ?? ""} /></Field>
+      <Field label={t("Phone")}><Input name="phone" type="tel" maxLength={30} defaultValue={value?.phone ?? ""} /></Field>
+      <Field label={t("Address")}><Input name="address" maxLength={300} defaultValue={value?.address ?? ""} /></Field>
+      <Field label={t("Country and currency")}><Select name="country" defaultValue={value?.country ?? "AE"}>{Object.entries(countries).map(([key, c]) => <option key={key} value={key}>{t(c.label)}</option>)}</Select></Field>
+      <Field label={t("UAE tax number (TRN)")} hint={t("Only if VAT-registered. Receipts then show the 5% VAT inside the price.")}><Input name="trn" inputMode="numeric" pattern="[0-9]{15}" title="15 digits" maxLength={15} defaultValue={value?.trn ?? ""} /></Field>
     </div>
   );
 }

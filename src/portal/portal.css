@@ -1,22 +1,88 @@
 @import "tailwindcss";
-@import "@fontsource-variable/figtree";
 
+@font-face { font-family: "VinSans Pro"; src: url("/fonts/VinSansPro-Light.woff2") format("woff2"); font-weight: 300; font-display: swap; }
+@font-face { font-family: "VinSans Pro"; src: url("/fonts/VinSansPro-Regular.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "VinSans Pro"; src: url("/fonts/VinSansPro-Medium.woff2") format("woff2"); font-weight: 500; font-display: swap; }
+@font-face { font-family: "VinSans Pro"; src: url("/fonts/VinSansPro-SemiBold.woff2") format("woff2"); font-weight: 600; font-display: swap; }
+@font-face { font-family: "VinSans Pro"; src: url("/fonts/VinSansPro-Bold.woff2") format("woff2"); font-weight: 700; font-display: swap; }
+@font-face { font-family: "VinSans Pro"; src: url("/fonts/VinSansPro-ExtraBold.woff2") format("woff2"); font-weight: 800; font-display: swap; }
+
+/* Vertex palette: charcoal ink on warm cream, red for actions, orange as the accent, blue and green in support. */
 @theme {
-  --font-sans: "Figtree Variable", ui-sans-serif, system-ui, sans-serif;
-  --color-ink: #14211e;
-  --color-muted: #5b6b67;
-  --color-line: #dde4e1;
-  --color-canvas: #f3f6f5;
-  --color-side: #10231f;
-  --color-brand: #0f766e;
-  --color-brand-dark: #0b5d57;
-  --color-brand-soft: #dff1ee;
+  --font-sans: "VinSans Pro", ui-sans-serif, "Segoe UI", "Noto Sans Arabic", "Noto Sans Devanagari", "Nirmala UI", system-ui, sans-serif;
+  --color-ink: #1a1f29;
+  --color-muted: #5a6170;
+  --color-line: #e4ddd0;
+  --color-canvas: #f7f3ea;
+  --color-silk: #fffdf9;
+  --color-navy: #1a1f29;
+  --color-navy-deep: #0f131a;
+  --color-brand: #cb3f30;
+  --color-brand-dark: #a93225;
+  --color-brand-soft: #fbe9e6;
+  --color-gold: #f1a934;
+  --color-gold-soft: #fdf2dc;
+  --color-gold-dark: #8a5400;
+  --color-sky: #3572a6;
+  --color-sky-soft: #e3edf6;
+  --color-sky-dark: #24547d;
+  --color-leaf: #6da643;
+  --color-leaf-soft: #e8f3df;
+  --color-leaf-dark: #3f6d1f;
+
+  --animate-shimmer: shimmer 1.6s linear infinite;
+  --animate-reveal: reveal 0.3s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  --animate-float: float 16s ease-in-out infinite;
+  --animate-grow: grow 0.9s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  --animate-pop: pop 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+
+  @keyframes shimmer { from { background-position: -200% 0; } to { background-position: 200% 0; } }
+  @keyframes reveal { from { opacity: 0; transform: translateY(10px) scale(0.99); } to { opacity: 1; transform: none; } }
+  @keyframes float { 0%, 100% { transform: none; } 50% { transform: translate3d(2%, -3%, 0) scale(1.04); } }
+  @keyframes grow { from { transform: scaleX(0); } to { transform: none; } }
+  @keyframes pop { from { opacity: 0; transform: translateY(12px) scale(0.98); } to { opacity: 1; transform: none; } }
 }
 
+@utility glass {
+  background: linear-gradient(145deg, rgb(255 255 255 / 0.96), rgb(255 253 249 / 0.86));
+  border: 1px solid rgb(26 31 41 / 0.1);
+  box-shadow: inset 0 1px 0 #fff, 0 1px 2px rgb(26 31 41 / 0.05), 0 20px 44px -26px rgb(26 31 41 / 0.32);
+}
+@utility glass-inset {
+  background: rgb(26 31 41 / 0.035);
+  border: 1px solid rgb(26 31 41 / 0.07);
+}
+@utility dark-panel {
+  background: linear-gradient(160deg, #262d3a, #10141b);
+  color: var(--color-silk);
+}
+@utility skeleton {
+  background: linear-gradient(90deg, rgb(26 31 41 / 0.05) 0%, rgb(26 31 41 / 0.12) 50%, rgb(26 31 41 / 0.05) 100%);
+  background-size: 200% 100%;
+  animation: var(--animate-shimmer);
+}
+@utility no-scrollbar { scrollbar-width: none; &::-webkit-scrollbar { display: none; } }
+
 @layer base {
+  html { color-scheme: light; overflow-x: clip; }
   body { @apply bg-canvas font-sans text-ink antialiased; }
-  button:not(:disabled), select { cursor: pointer; }
+  button:not(:disabled), select, summary { cursor: pointer; }
+  ::selection { background: rgb(203 63 48 / 0.22); }
   :focus-visible { outline: 2px solid var(--color-brand); outline-offset: 2px; }
+  * { scrollbar-width: thin; scrollbar-color: rgb(26 31 41 / 0.28) transparent; }
+  /* Letter-spacing breaks the joined letters of Arabic and Urdu, which also need more room above and below. */
+  :lang(ar) *, :lang(ur) * { letter-spacing: 0 !important; }
+  :lang(ar) :is(h1, h2, p, .truncate), :lang(ur) :is(h1, h2, p, .truncate), :lang(hi) :is(h1, h2, p, .truncate) { line-height: 1.55; }
+  input:is([type="email"], [type="tel"], [type="password"]) { direction: ltr; }
+  [dir="rtl"] input:is([type="email"], [type="tel"], [type="password"]) { text-align: right; }
   dialog { margin: auto; }
-  dialog::backdrop { background: rgb(16 35 31 / 0.5); }
+  dialog[open] { animation: var(--animate-pop); }
+  dialog::backdrop { background: rgb(12 15 20 / 0.55); backdrop-filter: blur(3px); }
+  @media print {
+    body { background: white; }
+    .no-print, aside { display: none !important; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+  }
 }

@@ -3,10 +3,15 @@ import { hashPassword, passwordSchema } from "../auth/passwords.js";
 import { emailSchema } from "../auth/service.js";
 import type { Session } from "../auth/session.js";
 import { db, type Tx } from "../db.js";
-import { ApiError, isUniqueViolation } from "../errors.js";
+import { ApiError } from "../errors.js";
 import type { Client, Subscription, User } from "../generated/prisma/client.js";
-import { removeImage, removePrivateFile } from "../storage.js";
+import { removeImage } from "../storage.js";
 import { audit } from "./audit.js";
+import { assertLocation } from "./locations.js";
+import { createLogin, emailTaken, removeLogin, resetLogin, syncLogin } from "./logins.js";
+import { removeFiles } from "./attachments.js";
+import { clientTraining } from "./training.js";
+import { balanceOf, clientPayments } from "./payments.js";
 import { addDays, daySchema, periodEnd, toDate, toDay, todayIn } from "./dates.js";
 
 const EXPIRING_DAYS = 7;
@@ -24,6 +29,7 @@ const profileInput = z.object({
   emergencyContact: text(120),
   notes: text(2000),
   joinedOn: emptyToNull(daySchema),
+  locationId: text(100),
 });
 
 export const subscriptionInput = z.object({ planId: z.string().min(1, "Choose a plan"), startDate: emptyToNull(daySchema) });
@@ -63,6 +69,8 @@ export function membershipOf(subscriptions: Subscription[], today: string) {
 }
 
 type Loaded = Client & { subscriptions: Subscription[]; user: Pick<User, "lastLoginAt"> | null };
+const pictures = { where: { kind: "PICTURE" }, select: { id: true, name: true, bytes: true, createdAt: true }, orderBy: { createdAt: "desc" } } as const;
+const trainer = { select: { id: true, name: true } } as const;
 const include = { subscriptions: { orderBy: { startDate: "desc" } }, user: { select: { lastLoginAt: true } } } as const;
 
 const summary = (client: Loaded, today: string) => ({
@@ -93,31 +101,49 @@ export async function listClients(session: Session) {
   return clients.map((c) => summary(c, today));
 }
 
+/** Payments and balance, or nothing when the payments module is off. */
+const money = async (session: Session, clientId: string) =>
+  session.modules.includes("payments")
+    ? { payments: await clientPayments(session, clientId), balance: await balanceOf(session, clientId) }
+    : { payments: [], balance: 0 };
+
 export async function getClient(session: Session, id: string) {
-  const client = await db.client.findFirst({ where: { id, companyId: session.companyId }, include: { ...include, files: { orderBy: { createdAt: "desc" } } } });
+  const client = await db.client.findFirst({ where: { id, companyId: session.companyId }, include: { ...include, trainer, location: { select: { name: true } }, files: { select: { id: true, name: true, bytes: true, createdAt: true, kind: true }, orderBy: { createdAt: "desc" } } } });
   if (!client) throw new ApiError(404, "Client not found");
+  const files = (kind: "DOCUMENT" | "PICTURE") => client.files.filter((f) => f.kind === kind).map(({ kind: _kind, ...f }) => f);
   return {
+    ...(await money(session, id)),
     ...summary(client, todayIn(session.timezone)),
     gender: client.gender,
     dateOfBirth: client.dateOfBirth && toDay(client.dateOfBirth),
     address: client.address,
     emergencyContact: client.emergencyContact,
     notes: client.notes,
+    locationId: client.locationId,
+    location: client.location?.name ?? null,
+    trainer: client.trainer,
+    goal: client.goal,
+    trainingPlan: client.trainingPlan,
+    training: await clientTraining(session, id),
     subscriptions: history(client),
-    files: client.files.map(({ id: fileId, name, bytes, createdAt }) => ({ id: fileId, name, bytes, createdAt })),
+    files: files("DOCUMENT"),
+    pictures: files("PICTURE"),
   };
 }
 
 /** What a signed-in client sees: only their own record, without the owner's notes. */
 export async function getOwnProfile(session: Session) {
-  const client = await db.client.findFirst({ where: { userId: session.userId, companyId: session.companyId }, include });
+  const client = await db.client.findFirst({ where: { userId: session.userId, companyId: session.companyId }, include: { ...include, trainer, files: pictures } });
   if (!client) throw new ApiError(404, "Your profile was not found. Please contact the front desk.");
   const { name, email, phone, photoUrl, joinedOn, membership } = summary(client, todayIn(session.timezone));
   const { phone: orgPhone, address: orgAddress } = await db.company.findUniqueOrThrow({ where: { id: session.companyId } });
-  return { name, email, phone, photoUrl, joinedOn, membership, subscriptions: history(client), organization: { phone: orgPhone, address: orgAddress } };
+  return {
+    ...(await money(session, client.id)), trainer: client.trainer, goal: client.goal, trainingPlan: client.trainingPlan, pictures: client.files, training: await clientTraining(session, client.id),
+    name, email, phone, photoUrl, joinedOn, membership, subscriptions: history(client), organization: { phone: orgPhone, address: orgAddress },
+  };
 }
 
-export async function getDashboard(session: Session) {
+export async function getClientStats(session: Session) {
   const clients = await listClients(session);
   const active = clients.filter((c) => c.status === "ACTIVE");
   const inState = (...states: MembershipState[]) => active.filter((c) => states.includes(c.membership.state));
@@ -140,28 +166,6 @@ export async function getDashboard(session: Session) {
 
 // ---------- Logins ----------
 
-/**
- * Gives a client a login in this organization. If the same person already has a
- * client login in another of the owner's organizations, that login is linked and
- * its password stays as it is.
- */
-async function attachLogin(tx: Tx, session: Session, client: { id: string; name: string; email: string | null }, passwordHash: string) {
-  if (!client.email) throw new ApiError(400, "Add an email address first: the client signs in with it");
-
-  const existing = await tx.user.findUnique({ where: { email: client.email }, include: { memberships: true } });
-  if (existing?.memberships.some((m) => m.role === "OWNER" || m.companyId === session.companyId)) {
-    throw new ApiError(409, "This email is already used by another login");
-  }
-  const user =
-    existing ??
-    (await tx.user.create({ data: { name: client.name, email: client.email, passwordHash, mustChangePassword: true } }));
-
-  await tx.organizationMember.create({ data: { userId: user.id, companyId: session.companyId, role: "CLIENT" } });
-  await tx.client.update({ where: { id: client.id }, data: { userId: user.id } });
-  await audit(tx, session, "client.login.create", client.id, client.email);
-  return existing ? ("linked" as const) : ("created" as const);
-}
-
 /** Creates the client's login, or sets a new password on the one they have. */
 export async function setClientLogin(session: Session, id: string, password: string) {
   const passwordHash = await hashPassword(password);
@@ -171,19 +175,19 @@ export async function setClientLogin(session: Session, id: string, password: str
       if (!client) throw new ApiError(404, "Client not found");
       if (client.status !== "ACTIVE") throw new ApiError(409, "Reactivate this client first");
       if (!client.userId) return { login: await attachLogin(tx, session, client, passwordHash) };
-
-      await tx.user.update({ where: { id: client.userId }, data: { passwordHash, mustChangePassword: true } });
-      await tx.authSession.updateMany({ where: { userId: client.userId, revokedAt: null }, data: { revokedAt: new Date() } });
+      await resetLogin(tx, session, client.userId, passwordHash);
       await audit(tx, session, "client.password.reset", client.id);
       return { login: "reset" as const };
     })
     .catch(emailTaken);
 }
 
-const emailTaken = (error: unknown): never => {
-  if (isUniqueViolation(error)) throw new ApiError(409, "This email is already used by another login");
-  throw error;
-};
+async function attachLogin(tx: Tx, session: Session, client: { id: string; name: string; email: string | null }, passwordHash: string) {
+  const { userId, outcome } = await createLogin(tx, session, { ...client, role: "CLIENT" }, passwordHash);
+  await tx.client.update({ where: { id: client.id }, data: { userId } });
+  await audit(tx, session, "client.login.create", client.id, client.email ?? undefined);
+  return outcome;
+}
 
 // ---------- Writing ----------
 
@@ -229,6 +233,7 @@ const profileData = ({ dateOfBirth, joinedOn, ...rest }: z.infer<typeof profileI
 
 export async function createClient(session: Session, input: z.infer<typeof createClientInput>) {
   const { password, subscription, ...profile } = input;
+  await assertLocation(session, profile.locationId);
   // bcrypt is slow: hash before opening the transaction.
   const passwordHash = password ? await hashPassword(password) : null;
 
@@ -247,23 +252,13 @@ export async function createClient(session: Session, input: z.infer<typeof creat
 
 export async function updateClient(session: Session, id: string, input: z.infer<typeof updateClientInput>) {
   const { status, ...profile } = input;
+  await assertLocation(session, profile.locationId);
   await db
     .$transaction(async (tx) => {
       const client = await tx.client.findFirst({ where: { id, companyId: session.companyId } });
       if (!client) throw new ApiError(404, "Client not found");
-      if (client.userId && !profile.email) throw new ApiError(400, "This client signs in with their email, so it can't be empty");
-
       await tx.client.update({ where: { id }, data: { ...profileData(profile), status } });
-      if (client.userId) {
-        // The email is the login name, so it stays the same everywhere this person is a client.
-        await tx.user.update({ where: { id: client.userId }, data: { name: profile.name, email: profile.email! } });
-        await tx.client.updateMany({ where: { userId: client.userId }, data: { email: profile.email } });
-        // An inactive client can't sign in to this organization; open sessions stop working at once.
-        await tx.organizationMember.updateMany({
-          where: { userId: client.userId, companyId: session.companyId },
-          data: { isActive: status === "ACTIVE" },
-        });
-      }
+      if (client.userId) await syncLogin(tx, session, client.userId, { name: profile.name, email: profile.email, isActive: status === "ACTIVE" });
       await audit(tx, session, status === client.status ? "client.update" : `client.${status.toLowerCase()}`, id, profile.name);
     })
     .catch(emailTaken);
@@ -273,16 +268,16 @@ export async function deleteClient(session: Session, id: string) {
   const deleted = await db.$transaction(async (tx) => {
     const client = await tx.client.findFirst({ where: { id, companyId: session.companyId }, include: { files: true } });
     if (!client) throw new ApiError(404, "Client not found");
-    await tx.client.delete({ where: { id } });
-    if (client.userId) {
-      await tx.organizationMember.deleteMany({ where: { userId: client.userId, companyId: session.companyId } });
-      // Keep the login only if the person is still a client of another organization.
-      await tx.user.deleteMany({ where: { id: client.userId, memberships: { none: {} } } });
+    if (await tx.payment.count({ where: { clientId: id } })) {
+      throw new ApiError(409, "This client has payment records, which must be kept. Set them to inactive instead.");
     }
+    const attachments = await tx.attachment.findMany({ where: { ticketMessage: { ticket: { clientId: id } } }, select: { publicId: true } });
+    await tx.client.delete({ where: { id } });
+    const loginPhoto = client.userId && (await removeLogin(tx, session, client.userId));
     await audit(tx, session, "client.delete", id, client.name);
-    return client;
+    return { images: [client.photoPublicId, loginPhoto || null], files: [...client.files, ...attachments] };
   });
-  await Promise.all([removeImage(deleted.photoPublicId), ...deleted.files.map((f) => removePrivateFile(f.publicId))]);
+  await Promise.all([...deleted.images.map(removeImage), removeFiles(deleted.files)]);
 }
 
 export async function addSubscription(session: Session, id: string, input: z.infer<typeof subscriptionInput>) {

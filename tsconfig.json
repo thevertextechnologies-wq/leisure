@@ -1,5 +1,5 @@
 {
-  "include": ["src", "server", "prisma", "scripts/*.ts", "tests", "vite.config.ts", "prisma.config.ts"],
+  "include": ["src", "server", "shared", "prisma", "scripts/*.ts", "tests", "vite.config.ts", "prisma.config.ts"],
   "compilerOptions": {
     "target": "ES2022",
     "jsx": "react-jsx",

@@ -15,6 +15,9 @@ datasource db {
 
 enum Role {
   OWNER
+  MANAGER
+  RECEPTIONIST
+  TRAINER
   CLIENT
 }
 
@@ -24,22 +27,44 @@ enum ClientStatus {
 }
 
 model Company {
-  id           String   @id @default(cuid())
-  name         String
-  industry     String?
-  phone        String?
-  address      String?
-  currency     String   @default("PKR")
-  timezone     String   @default("Asia/Karachi")
-  logoUrl      String?
-  logoPublicId String?
-  createdAt    DateTime @default(now())
+  id              String   @id @default(cuid())
+  name            String
+  industry        String?
+  phone           String?
+  address         String?
+  currency        String   @default("AED")
+  timezone        String   @default("Asia/Dubai")
+  country         String   @default("AE")
+  /// UAE tax registration number. When set, receipts show the VAT inside the price.
+  trn             String?
+  disabledModules String[] @default([])
+  /// Last receipt number given out.
+  receiptCounter  Int      @default(0)
+  ticketCounter   Int      @default(0)
+  logoUrl         String?
+  logoPublicId    String?
+  createdAt       DateTime @default(now())
 
   memberships   OrganizationMember[]
   clients       Client[]
   plans         MembershipPlan[]
   subscriptions Subscription[]
   files         ClientFile[]
+  payments      Payment[]
+  staff         Staff[]
+  classes       GymClass[]
+  bookings      ClassBooking[]
+  checkIns      CheckIn[]
+  announcements Announcement[]
+  briefs        AiBrief[]
+  training      TrainingSession[]
+  tickets       Ticket[]
+  boards        Board[]
+  cards         BoardCard[]
+  chatRooms     ChatRoom[]
+  attachments   Attachment[]
+  locations     Location[]
+  attendance    Attendance[]
   auditLogs     AuditLog[]
 }
 
@@ -52,12 +77,28 @@ model User {
   /// Set when the owner chose the password; cleared once the user picks their own.
   mustChangePassword Boolean   @default(false)
   lastLoginAt        DateTime?
+  /// Two-step sign-in: the app's secret (encrypted), on since, last used code, and unused recovery codes (hashed).
+  totpSecret         String?
+  totpEnabledAt      DateTime?
+  totpLastStep       Int       @default(0)
+  recoveryCodes      String[]  @default([])
+  /// Picture of the owner or a staff member; a client's picture is on Client.
+  photoUrl           String?
+  photoPublicId      String?
   createdAt          DateTime  @default(now())
 
   memberships OrganizationMember[]
   sessions    AuthSession[]
   clients     Client[]
+  staff       Staff[]
+  attendance  Attendance[]
   auditLogs   AuditLog[]
+
+  assignedCards   CardAssignee[]
+  assignedTickets Ticket[]       @relation("Assignee")
+  openedTickets   Ticket[]       @relation("OpenedBy")
+  chatMembers     ChatMember[]
+  chatMessages    ChatMessage[]
 }
 
 model OrganizationMember {
@@ -84,6 +125,8 @@ model AuthSession {
   /// The organization this session is currently working in.
   activeMembershipId String?
   activeMembership   OrganizationMember? @relation(fields: [activeMembershipId], references: [id], onDelete: SetNull)
+  /// Browser and system, so people recognize their own devices.
+  device             String?
   expiresAt          DateTime
   revokedAt          DateTime?
   createdAt          DateTime            @default(now())
@@ -96,6 +139,9 @@ model Client {
   id               String       @id @default(cuid())
   companyId        String
   company          Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  /// Home branch; membership is valid at every location.
+  locationId       String?
+  location         Location?    @relation(fields: [locationId], references: [id], onDelete: SetNull)
   /// The client's login, if one was created.
   userId           String?
   user             User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
@@ -106,7 +152,12 @@ model Client {
   dateOfBirth      DateTime?    @db.Date
   address          String?
   emergencyContact String?
-  /// Private to the owner; never sent to the client.
+  /// Personal trainer, goal and workout plan; the client sees these.
+  trainerId        String?
+  trainer          Staff?       @relation(fields: [trainerId], references: [id], onDelete: SetNull)
+  goal             String?
+  trainingPlan     String?
+  /// For the team only; never sent to the client.
   notes            String?
   photoUrl         String?
   photoPublicId    String?
@@ -117,10 +168,17 @@ model Client {
 
   subscriptions Subscription[]
   files         ClientFile[]
+  payments      Payment[]
+  bookings      ClassBooking[]
+  checkIns      CheckIn[]
+  training      TrainingSession[]
+  tickets       Ticket[]
 
   @@unique([userId, companyId])
   @@unique([id, companyId])
   @@index([companyId, status])
+  @@index([companyId, createdAt])
+  @@index([trainerId])
 }
 
 model MembershipPlan {
@@ -161,19 +219,195 @@ model Subscription {
   @@index([companyId, endDate])
 }
 
-/// A document kept for a client (ID copy, signed form). The file itself is private in Cloudinary.
+enum ClientFileKind {
+  DOCUMENT
+  PICTURE
+}
+
+/// A document (ID copy, signed form: team only) or a picture (progress photo: the client sees it too). The file itself is private in Cloudinary.
 model ClientFile {
+  id        String         @id @default(cuid())
+  companyId String
+  company   Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  clientId  String
+  client    Client         @relation(fields: [clientId, companyId], references: [id, companyId], onDelete: Cascade)
+  name      String
+  kind      ClientFileKind @default(DOCUMENT)
+  publicId  String         @unique
+  bytes     Int
+  createdAt DateTime       @default(now())
+
+  @@index([clientId, createdAt])
+}
+
+enum PaymentMethod {
+  CASH
+  CARD
+  BANK_TRANSFER
+  ONLINE
+}
+
+/// Money received. Amounts are in minor units (fils, paisa) and include VAT.
+/// Payments are voided, never deleted, so receipt numbers have no gaps.
+model Payment {
+  id          String        @id @default(cuid())
+  companyId   String
+  company     Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  clientId    String
+  client      Client        @relation(fields: [clientId, companyId], references: [id, companyId], onDelete: Restrict)
+  number      Int
+  amount      Int
+  vat         Int
+  /// Copied from the organization, so old receipts never change.
+  trn         String?
+  currency    String
+  method      PaymentMethod
+  description String
+  paidOn      DateTime      @db.Date
+  voidedAt    DateTime?
+  createdAt   DateTime      @default(now())
+
+  @@unique([companyId, number])
+  @@index([companyId, paidOn])
+  @@index([clientId])
+}
+
+model Staff {
+  id                String    @id @default(cuid())
+  companyId         String
+  company           Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  /// Their login, if one was created. The role is on OrganizationMember.
+  userId            String?
+  user              User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  locationId        String?
+  location          Location? @relation(fields: [locationId], references: [id], onDelete: SetNull)
+  name              String
+  jobTitle          String?
+  isTrainer         Boolean   @default(false)
+  phone             String?
+  email             String?
+  monthlySalary     Int?
+  joinedOn          DateTime? @db.Date
+  emiratesIdExpiry  DateTime? @db.Date
+  visaExpiry        DateTime? @db.Date
+  certificateExpiry DateTime? @db.Date
+  notes             String?
+  isActive          Boolean   @default(true)
+  createdAt         DateTime  @default(now())
+
+  classes  GymClass[]
+  clients  Client[]
+  training TrainingSession[]
+
+  @@unique([userId, companyId])
+  @@index([companyId, isActive])
+}
+
+model GymClass {
+  id              String    @id @default(cuid())
+  companyId       String
+  company         Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name            String
+  trainerId       String?
+  trainer         Staff?    @relation(fields: [trainerId], references: [id], onDelete: SetNull)
+  locationId      String?
+  location        Location? @relation(fields: [locationId], references: [id], onDelete: SetNull)
+  room            String?
+  startsAt        DateTime
+  durationMinutes Int
+  capacity        Int
+  ladiesOnly      Boolean   @default(false)
+  cancelledAt     DateTime?
+  createdAt       DateTime  @default(now())
+
+  bookings ClassBooking[]
+
+  @@unique([id, companyId])
+  @@index([companyId, startsAt])
+  @@index([trainerId])
+}
+
+model ClassBooking {
   id        String   @id @default(cuid())
   companyId String
   company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  classId   String
+  class     GymClass @relation(fields: [classId, companyId], references: [id, companyId], onDelete: Cascade)
   clientId  String
   client    Client   @relation(fields: [clientId, companyId], references: [id, companyId], onDelete: Cascade)
-  name      String
-  publicId  String   @unique
-  bytes     Int
   createdAt DateTime @default(now())
 
-  @@index([clientId, createdAt])
+  @@unique([classId, clientId])
+  @@index([clientId])
+}
+
+model CheckIn {
+  id          String    @id @default(cuid())
+  companyId   String
+  company     Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  clientId    String
+  client      Client    @relation(fields: [clientId, companyId], references: [id, companyId], onDelete: Cascade)
+  locationId  String?
+  location    Location? @relation(fields: [locationId], references: [id], onDelete: SetNull)
+  checkedInAt DateTime  @default(now())
+
+  @@index([companyId, checkedInAt])
+  @@index([clientId, checkedInAt])
+}
+
+/// A branch. Staff clock in, and clients check in themselves, within radiusM of it.
+model Location {
+  id        String   @id @default(cuid())
+  companyId String
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name      String
+  address   String?
+  latitude  Float
+  longitude Float
+  radiusM   Int      @default(150)
+  createdAt DateTime @default(now())
+
+  clients   Client[]
+  staff     Staff[]
+  classes   GymClass[]
+  checkIns  CheckIn[]
+  clockIns  Attendance[] @relation("ClockIn")
+  clockOuts Attendance[] @relation("ClockOut")
+
+  @@index([companyId])
+}
+
+/// Working time of the owner and staff. The name is copied, so records outlive the login.
+model Attendance {
+  id                 String    @id @default(cuid())
+  companyId          String
+  company            Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  userId             String?
+  user               User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  personName         String
+  clockInAt          DateTime  @default(now())
+  clockInLocationId  String?
+  clockInLocation    Location? @relation("ClockIn", fields: [clockInLocationId], references: [id], onDelete: SetNull)
+  clockOutAt         DateTime?
+  clockOutLocationId String?
+  clockOutLocation   Location? @relation("ClockOut", fields: [clockOutLocationId], references: [id], onDelete: SetNull)
+  clockOutOutside    Boolean   @default(false)
+  corrected          Boolean   @default(false)
+
+  @@index([companyId, clockInAt])
+  @@index([userId, clockInAt])
+}
+
+model Announcement {
+  id        String   @id @default(cuid())
+  companyId String
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  title     String
+  body      String
+  pinned    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([companyId, createdAt])
 }
 
 model AuditLog {
@@ -196,4 +430,255 @@ model RateLimitBucket {
   resetAt DateTime
 
   @@index([resetAt])
+}
+
+enum TrainingStatus {
+  PLANNED
+  DONE
+  MISSED
+}
+
+/// A personal training session. Everything here is visible to the client.
+model TrainingSession {
+  id              String         @id @default(cuid())
+  companyId       String
+  company         Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  clientId        String
+  client          Client         @relation(fields: [clientId, companyId], references: [id, companyId], onDelete: Cascade)
+  trainerId       String?
+  trainer         Staff?         @relation(fields: [trainerId], references: [id], onDelete: SetNull)
+  title           String
+  startsAt        DateTime
+  durationMinutes Int
+  status          TrainingStatus @default(PLANNED)
+  notes           String?
+  weightKg        Float?
+  createdAt       DateTime       @default(now())
+
+  @@index([companyId, startsAt])
+  @@index([trainerId, startsAt])
+  @@index([clientId, startsAt])
+}
+
+enum Priority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum TicketStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+}
+
+/// From a client (clientId set) or an internal one opened by the team.
+model Ticket {
+  id           String       @id @default(cuid())
+  companyId    String
+  company      Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  number       Int
+  clientId     String?
+  client       Client?      @relation(fields: [clientId, companyId], references: [id, companyId], onDelete: Cascade)
+  openedById   String?
+  openedBy     User?        @relation("OpenedBy", fields: [openedById], references: [id], onDelete: SetNull)
+  openedByName String
+  assigneeId   String?
+  assignee     User?        @relation("Assignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  subject      String
+  category     String       @default("General")
+  priority     Priority     @default(MEDIUM)
+  status       TicketStatus @default(OPEN)
+  /// The client wrote last and waits for the team.
+  needsReply   Boolean      @default(false)
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  messages TicketMessage[]
+
+  @@unique([companyId, number])
+  @@index([companyId, status])
+  @@index([companyId, updatedAt])
+  @@index([clientId])
+}
+
+model TicketMessage {
+  id         String   @id @default(cuid())
+  ticketId   String
+  ticket     Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  authorName String
+  fromTeam   Boolean
+  /// A note between staff; never sent to the client.
+  internal   Boolean  @default(false)
+  body       String
+  createdAt  DateTime @default(now())
+
+  attachments Attachment[]
+
+  @@index([ticketId, createdAt])
+}
+
+model Board {
+  id           String   @id @default(cuid())
+  companyId    String
+  company      Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name         String
+  managersOnly Boolean  @default(false)
+  createdAt    DateTime @default(now())
+
+  lists BoardList[]
+
+  @@index([companyId])
+}
+
+model BoardList {
+  id       String  @id @default(cuid())
+  boardId  String
+  board    Board   @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  name     String
+  position Int
+  /// Cards here count as finished.
+  isDone   Boolean @default(false)
+
+  cards BoardCard[]
+
+  @@index([boardId, position])
+}
+
+model BoardCard {
+  id        String    @id @default(cuid())
+  companyId String
+  company   Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  listId    String
+  list      BoardList @relation(fields: [listId], references: [id], onDelete: Cascade)
+  position  Int
+  title     String
+  details   String?
+  priority  Priority  @default(MEDIUM)
+  dueOn     DateTime? @db.Date
+  /// [{ text, done }]
+  checklist Json      @default("[]")
+  createdAt DateTime  @default(now())
+
+  assignees   CardAssignee[]
+  comments    CardComment[]
+  attachments Attachment[]
+
+  @@index([listId, position])
+  @@index([companyId, dueOn])
+}
+
+model CardAssignee {
+  cardId String
+  card   BoardCard @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  userId String
+  user   User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([cardId, userId])
+  @@index([userId])
+}
+
+model CardComment {
+  id         String    @id @default(cuid())
+  cardId     String
+  card       BoardCard @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  authorName String
+  body       String
+  createdAt  DateTime  @default(now())
+
+  @@index([cardId, createdAt])
+}
+
+enum ChatKind {
+  TEAM
+  DIRECT
+  GROUP
+}
+
+/// Messages between the owner and staff of one organization.
+model ChatRoom {
+  id        String   @id @default(cuid())
+  companyId String
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  kind      ChatKind
+  name      String?
+  /// "team", or both user ids of a direct chat, so there is only one of each.
+  key       String?
+  createdAt DateTime @default(now())
+
+  members  ChatMember[]
+  messages ChatMessage[]
+
+  @@unique([companyId, key])
+}
+
+model ChatMember {
+  roomId     String
+  room       ChatRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lastReadAt DateTime @default(now())
+
+  @@id([roomId, userId])
+  @@index([userId])
+}
+
+model ChatMessage {
+  id         String   @id @default(cuid())
+  roomId     String
+  room       ChatRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  senderId   String?
+  sender     User?    @relation(fields: [senderId], references: [id], onDelete: SetNull)
+  senderName String
+  body       String
+  createdAt  DateTime @default(now())
+
+  attachments Attachment[]
+
+  @@index([roomId, createdAt])
+}
+
+/// A private file on a ticket message, card or chat message (exactly one of them).
+model Attachment {
+  id              String         @id @default(cuid())
+  companyId       String
+  company         Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  ticketMessageId String?
+  ticketMessage   TicketMessage? @relation(fields: [ticketMessageId], references: [id], onDelete: Cascade)
+  cardId          String?
+  card            BoardCard?     @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  chatMessageId   String?
+  chatMessage     ChatMessage?   @relation(fields: [chatMessageId], references: [id], onDelete: Cascade)
+  name            String
+  publicId        String         @unique
+  bytes           Int
+  isImage         Boolean
+  createdAt       DateTime       @default(now())
+
+  @@index([ticketMessageId])
+  @@index([cardId])
+  @@index([chatMessageId])
+}
+
+/// The AI summary of a day. People appear as codes in the text, not by name.
+model AiBrief {
+  companyId String
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  day       DateTime @db.Date
+  language  String
+  text      String
+  writtenAt DateTime
+
+  @@id([companyId, day, language])
+}
+
+/// A change that already ran, by the key the browser sent with it. Removed after a day.
+model IdempotentRequest {
+  key       String   @id
+  /// The answer as JSON; empty while it is still running.
+  result    String?
+  startedAt DateTime
+
+  @@index([startedAt])
 }

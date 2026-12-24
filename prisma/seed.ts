@@ -24,6 +24,7 @@ try {
       data: {
         name: required("SEED_ORG_NAME"),
         industry: "Gym",
+        country: "AE",
         memberships: { create: { role: "OWNER", user: { create: { name, email, passwordHash } } } },
       },
     });

@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { Session } from "../auth/session.js";
 import { db } from "../db.js";
 import { ApiError } from "../errors.js";
+import { countries, moduleList, type Country } from "../../shared/config.js";
 import { audit } from "./audit.js";
 
 const optionalText = (max: number) => z.string().trim().max(max).transform((v) => v || null).nullish();
@@ -11,7 +12,19 @@ export const organizationInput = z.object({
   industry: optionalText(60),
   phone: optionalText(30),
   address: optionalText(300),
+  country: z.enum(Object.keys(countries) as [Country, ...Country[]]),
+  trn: z.preprocess((v) => (v === "" ? null : v), z.string().trim().regex(/^\d{15}$/, "A TRN has 15 digits").nullish()),
 });
+const localSettings = (country: Country) => ({ currency: countries[country].currency, timezone: countries[country].timezone });
+
+export const modulesInput = z.object({ disabled: z.array(z.enum(moduleList.map((m) => m.key))) });
+
+export async function setModules(session: Session, { disabled }: z.infer<typeof modulesInput>) {
+  await db.$transaction([
+    db.company.update({ where: { id: session.companyId }, data: { disabledModules: [...new Set(disabled)] } }),
+    audit(db, session, "organization.modules", session.companyId, `off: ${disabled.join(", ") || "none"}`),
+  ]);
+}
 
 /** The organizations this user can switch between. */
 export async function listOrganizations(session: Session) {
@@ -32,14 +45,14 @@ export async function listOrganizations(session: Session) {
 export const getOrganization = (session: Session) =>
   db.company.findUniqueOrThrow({
     where: { id: session.companyId },
-    select: { id: true, name: true, industry: true, phone: true, address: true, currency: true },
+    select: { id: true, name: true, industry: true, phone: true, address: true, currency: true, country: true, trn: true },
   });
 
 /** Creates an organization owned by the current owner and moves this session into it. */
 export async function createOrganization(session: Session, input: z.infer<typeof organizationInput>) {
   return db.$transaction(async (tx) => {
     const company = await tx.company.create({
-      data: { ...input, memberships: { create: { userId: session.userId, role: "OWNER" } } },
+      data: { ...input, ...localSettings(input.country), memberships: { create: { userId: session.userId, role: "OWNER" } } },
       include: { memberships: true },
     });
     await tx.authSession.update({
@@ -52,8 +65,12 @@ export async function createOrganization(session: Session, input: z.infer<typeof
 }
 
 export async function updateOrganization(session: Session, input: z.infer<typeof organizationInput>) {
+  const local = localSettings(input.country);
+  if (local.currency !== session.currency && (await db.payment.count({ where: { companyId: session.companyId } }))) {
+    throw new ApiError(409, "The country can't change after payments were recorded, because their currency would change");
+  }
   await db.$transaction([
-    db.company.update({ where: { id: session.companyId }, data: input }),
+    db.company.update({ where: { id: session.companyId }, data: { ...input, ...local } }),
     audit(db, session, "organization.update", session.companyId, input.name),
   ]);
 }

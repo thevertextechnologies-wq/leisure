@@ -1,5 +1,6 @@
 import { SignJWT, jwtVerify } from "jose";
 import { db } from "../db.js";
+import { enabledModules, type ModuleKey } from "../../shared/config.js";
 import type { Role } from "../generated/prisma/enums.js";
 
 const COOKIE = "leisure_session";
@@ -10,6 +11,7 @@ export type Session = {
   userId: string;
   name: string;
   email: string;
+  photoUrl: string | null;
   mustChangePassword: boolean;
   /** The active organization and the user's role in it. */
   membershipId: string;
@@ -18,6 +20,7 @@ export type Session = {
   logoUrl: string | null;
   currency: string;
   timezone: string;
+  modules: ModuleKey[];
   role: Role;
 };
 
@@ -32,9 +35,17 @@ const cookie = (value: string, maxAge: number) =>
 
 export const clearedCookie = () => cookie("", 0);
 
-export async function startSession(userId: string, membershipId: string) {
+/** "Chrome on Windows": enough to recognize a device. */
+export function deviceName(userAgent: string | null) {
+  const find = (names: [RegExp, string][]) => names.find(([pattern]) => pattern.test(userAgent ?? ""))?.[1];
+  const browser = find([[/Edg/, "Edge"], [/OPR|Opera/, "Opera"], [/SamsungBrowser/, "Samsung Internet"], [/Firefox|FxiOS/, "Firefox"], [/Chrome|CriOS/, "Chrome"], [/Safari/, "Safari"]]);
+  const system = find([[/iPhone/, "iPhone"], [/iPad/, "iPad"], [/Android/, "Android"], [/Windows/, "Windows"], [/Mac OS/, "Mac"], [/Linux/, "Linux"]]);
+  return `${browser ?? "Browser"}${system ? ` on ${system}` : ""}`;
+}
+
+export async function startSession(userId: string, membershipId: string, device: string) {
   const row = await db.authSession.create({
-    data: { userId, activeMembershipId: membershipId, expiresAt: new Date(Date.now() + MAX_AGE_SECONDS * 1000) },
+    data: { userId, activeMembershipId: membershipId, device, expiresAt: new Date(Date.now() + MAX_AGE_SECONDS * 1000) },
   });
   const token = await new SignJWT({})
     .setProtectedHeader({ alg: "HS256" })
@@ -69,6 +80,7 @@ export async function getSession(req: Request): Promise<Session | null> {
     userId: row.userId,
     name: row.user.name,
     email: row.user.email,
+    photoUrl: row.user.photoUrl,
     mustChangePassword: row.user.mustChangePassword,
     membershipId: membership.id,
     companyId: membership.companyId,
@@ -76,6 +88,7 @@ export async function getSession(req: Request): Promise<Session | null> {
     logoUrl: membership.company.logoUrl,
     currency: membership.company.currency,
     timezone: membership.company.timezone,
+    modules: enabledModules(membership.company.disabledModules),
     role: membership.role,
   };
 }

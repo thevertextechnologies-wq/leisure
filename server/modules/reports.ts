@@ -1,0 +1,41 @@
+import type { Session } from "../auth/session.js";
+import { db } from "../db.js";
+import { addDays, toDate, todayIn, zonedTime } from "./dates.js";
+
+const MONTHS = 6;
+const VISIT_DAYS = 30;
+
+export async function getReports(session: Session) {
+  const { companyId, timezone } = session;
+  const today = todayIn(timezone);
+  const [year, month] = today.split("-").map(Number);
+  const months = Array.from({ length: MONTHS }, (_, i) => new Date(Date.UTC(year, month - MONTHS + i, 1)).toISOString().slice(0, 7));
+  const monthStart = toDate(`${today.slice(0, 7)}-01`);
+  const visitsFrom = zonedTime(addDays(today, 1 - VISIT_DAYS), "00:00", timezone);
+
+  const [income, joined, methods, hours, visitors] = await Promise.all([
+    db.$queryRaw<{ month: string; amount: number; vat: number }[]>`
+      SELECT to_char("paidOn", 'YYYY-MM') AS month, SUM("amount")::float8 AS amount, SUM("vat")::float8 AS vat
+      FROM "Payment" WHERE "companyId" = ${companyId} AND "voidedAt" IS NULL AND "paidOn" >= ${toDate(`${months[0]}-01`)} GROUP BY 1`,
+    db.$queryRaw<{ month: string; count: number }[]>`
+      SELECT to_char("joinedOn", 'YYYY-MM') AS month, COUNT(*)::int AS count
+      FROM "Client" WHERE "companyId" = ${companyId} AND "joinedOn" >= ${toDate(`${months[0]}-01`)} GROUP BY 1`,
+    db.payment.groupBy({ by: ["method"], where: { companyId, voidedAt: null, paidOn: { gte: monthStart } }, _sum: { amount: true } }),
+    // checkedInAt is stored as UTC without a zone, hence the double conversion.
+    db.$queryRaw<{ hour: number; count: number }[]>`
+      SELECT EXTRACT(HOUR FROM "checkedInAt" AT TIME ZONE 'UTC' AT TIME ZONE ${timezone})::int AS hour, COUNT(*)::int AS count
+      FROM "CheckIn" WHERE "companyId" = ${companyId} AND "checkedInAt" >= ${visitsFrom} GROUP BY 1 ORDER BY 1`,
+    db.checkIn.groupBy({ by: ["clientId"], where: { companyId, checkedInAt: { gte: visitsFrom } } }),
+  ]);
+  return {
+    months: months.map((m) => {
+      const row = income.find((i) => i.month === m);
+      return { month: m, amount: row?.amount ?? 0, vat: row?.vat ?? 0, joined: joined.find((j) => j.month === m)?.count ?? 0 };
+    }),
+    methods: methods.map((m) => ({ method: m.method, amount: m._sum.amount ?? 0 })).sort((a, b) => b.amount - a.amount),
+    hours,
+    visits: hours.reduce((sum, h) => sum + h.count, 0),
+    visitors: visitors.length,
+    visitDays: VISIT_DAYS,
+  };
+}

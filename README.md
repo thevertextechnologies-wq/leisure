@@ -1,7 +1,20 @@
 # Leisure CRM
 
-One owner, several organizations. The owner switches between them in the sidebar; each has its own
-clients and membership plans. Clients get a login and see only their own membership.
+One owner, several organizations, one portal. The owner switches organizations with the tabs at the top;
+each has its own clients, team, places, money and settings. The first one is a gym in Dubai.
+
+## Who sees what
+
+| Role | Reaches |
+| --- | --- |
+| Owner | Everything, in every organization: settings, places, modules, activity log |
+| Manager | The whole organization except its settings; may correct attendance and manage staff |
+| Receptionist | Clients, memberships, payments, check-ins, tickets, team tools |
+| Trainer | Their own clients' training, classes, tasks, team messages |
+| Client | Own profile, membership, receipts, training, pictures, class bookings, tickets |
+
+Modules: check-ins, training, classes, payments, task boards, team messages, tickets, announcements,
+attendance with location, staff, reports and the AI assistant. The owner can turn each one off in Settings.
 
 ## Run locally
 
@@ -9,7 +22,7 @@ clients and membership plans. Clients get a login and see only their own members
 npm install
 cp .env.example .env.local   # fill it in (skip if .env.local exists)
 npm run db:local             # PostgreSQL on port 54329; keep this terminal open
-npm run db:deploy            # create the tables
+npm run db:deploy            # create or update the tables
 npm run db:seed              # create the owner and first organization
 npm run dev                  # http://localhost:5180
 ```
@@ -17,29 +30,58 @@ npm run dev                  # http://localhost:5180
 For the local database, `DATABASE_URL` and `DIRECT_URL` are both
 `postgresql://leisure:leisure@127.0.0.1:54329/leisure`.
 
-`npm test` runs the API tests against a separate `leisure_test` database.
-
 ## Structure
 
 | Path | What it is |
 | --- | --- |
 | `prisma/schema.prisma` | Database. Every business table has `companyId`. |
 | `server/routes.ts` | All endpoints and who may call them |
-| `server/router.ts` | Origin, sign-in, role and organization checks |
-| `server/modules/` | Clients, plans, organizations |
+| `server/router.ts` | Origin, sign-in, role, module and organization checks |
+| `server/modules/` | One file per module |
+| `shared/config.ts` | Roles, modules, countries: used by server and portal |
 | `src/portal/` | The React portal |
 
-Every query in `server/modules` must filter on `session.companyId`.
+Rules for new code:
+
+- Every query in `server/modules` filters on `session.companyId`.
+- Changes go through `api()` in `src/portal/api.ts`. It sends an `idempotency-key`, and `server/idempotency.ts`
+  makes sure a repeated request is saved once. Routes that return secrets are marked `secret: true` and not stored.
+- Texts on screen go through `t("...")`.
+
+## Tests
+
+`npm test` (needs `npm run db:local`). Each file has its own database.
+
+| File | Covers |
+| --- | --- |
+| `security.test.ts` | Every endpoint: sign-in, other websites, roles, other organizations, odd input; sessions, two-step sign-in, files |
+| `api.test.ts`, `team.test.ts` | Clients, payments, classes, attendance, boards, chat, tickets, training |
+| `assistant.test.ts` | AI: names hidden, role limits, nothing saved without approval; idempotency |
+| `portal.test.ts` | Translations are complete; lost connections and double clicks |
+| `units.test.ts` | Dates, VAT, passwords, limits |
+
+A new endpoint is covered by `security.test.ts` by itself.
+
+## Languages
+
+English, Arabic, Urdu and Hindi, chosen per device. Translations are in `src/portal/languages/`: `texts` for the
+portal and `messages` for what the server sends. `npm test` names every text that is missing.
+
+## AI assistant
+
+Uses OpenRouter (`server/ai.ts`). It looks things up with the rights of the person asking and can only propose
+changes; a person approves each one. Clients' names are replaced by codes, and emails and phone numbers are
+removed, before anything is sent. The free plan allows 50 requests a day; one question uses 2 or more.
 
 ## Files
 
-Photos, logos and client documents are stored in Cloudinary (`server/storage.ts`); the database keeps only
+Photos, logos and documents are stored in Cloudinary (`server/storage.ts`); the database keeps only
 the reference. Documents are private and open through links that expire after 5 minutes.
 
-## Deploy (Vercel + Neon or Supabase)
+## Deploy (Vercel + Neon)
 
-Set `DATABASE_URL`, `DIRECT_URL`, `AUTH_SECRET`, the three `CLOUDINARY_` values and `APP_URL` (the exact public address), run
-`npm run db:deploy` and `npm run db:seed` against the production database, then deploy.
-Run `npm run build` and commit `api/portal.js` after server changes.
+Set the variables of `.env.example` (without the `SEED_` ones), with `APP_URL` as the exact public address.
+For a release: run `npm run db:deploy` against the production database, then `npm run build`, commit
+`api/portal.js` and push.
 
-Lost owner password: set `SEED_OWNER_PASSWORD` in `.env.local`, then `npm run owner:password`.
+Lost owner password or authenticator: set `SEED_OWNER_PASSWORD` in `.env.local`, then `npm run owner:password`.

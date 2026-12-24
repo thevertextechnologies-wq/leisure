@@ -1,49 +1,12 @@
-/** Runs the real API against the leisure_test database (start `npm run db:local` first). */
 import assert from "node:assert/strict";
-import { execSync } from "node:child_process";
-import { after, before, test } from "node:test";
+import { after, test } from "node:test";
+import { OWNER_PASSWORD, setup } from "./setup.js";
 
-const url = "postgresql://leisure:leisure@127.0.0.1:54329/leisure_test";
-Object.assign(process.env, { DATABASE_URL: url, DIRECT_URL: url, AUTH_SECRET: "test-secret-".repeat(4), APP_URL: "http://localhost:5180", CLOUDINARY_CLOUD_NAME: "demo", CLOUDINARY_API_KEY: "key", CLOUDINARY_API_SECRET: "secret" });
-
+const { db, raw, call, signIn, owner, gym } = await setup("leisure_test");
 const { signParams } = await import("../server/storage.js");
-const { dispatch } = await import("../server/router.js");
-const { db } = await import("../server/db.js");
-const { hashPassword } = await import("../server/auth/passwords.js");
-const { periodEnd, addDays, todayIn } = await import("../server/modules/dates.js");
+const { periodEnd, addDays, todayIn, zonedTime } = await import("../server/modules/dates.js");
 const { membershipOf } = await import("../server/modules/clients.js");
-
-type Result = { status: number; data: any; cookie?: string };
-async function call(method: string, path: string, opts: { cookie?: string; body?: unknown; headers?: Record<string, string> } = {}): Promise<Result> {
-  const res = await dispatch(
-    new Request(`http://localhost:5180/api/v1${path}`, {
-      method,
-      headers: { origin: "http://localhost:5180", ...(opts.cookie ? { cookie: opts.cookie } : {}), ...opts.headers },
-      body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
-    }),
-  );
-  return { status: res.status, data: await res.json(), cookie: res.headers.get("set-cookie")?.split(";")[0] };
-}
-const signIn = (email: string, password: string) => call("POST", "/auth/login", { body: { email, password } });
-
-const OWNER_PASSWORD = "owner-password-1";
-const today = todayIn("Asia/Karachi");
-let owner = "";
-let gym = "";
-
-before(async () => {
-  execSync("npx prisma migrate deploy", { env: process.env, stdio: "pipe" });
-  await db.$executeRaw`TRUNCATE "Company", "User", "RateLimitBucket" CASCADE`;
-  const company = await db.company.create({
-    data: {
-      name: "Gym",
-      memberships: { create: { role: "OWNER", user: { create: { name: "Owner", email: "owner@test.local", passwordHash: await hashPassword(OWNER_PASSWORD) } } } },
-    },
-  });
-  gym = company.id;
-  owner = (await signIn("owner@test.local", OWNER_PASSWORD)).cookie!;
-  assert.ok(owner);
-});
+const today = todayIn("Asia/Dubai");
 after(() => db.$disconnect());
 
 test("period and membership date rules", () => {
@@ -112,7 +75,7 @@ test("organizations: create, switch and full isolation", async () => {
   const plan = await call("POST", "/plans", { cookie: owner, body: { name: "Isolated", price: 1, durationMonths: 1 } });
   const sara = await call("POST", "/clients", { cookie: owner, body: { name: "Sara", email: "sara@test.local", password: "welcome123" } });
 
-  const second = await call("POST", "/organizations", { cookie: owner, body: { name: "Second" } });
+  const second = await call("POST", "/organizations", { cookie: owner, body: { name: "Second", country: "PK" } });
   assert.equal(second.status, 200);
   const me = await call("GET", "/auth/me", { cookie: owner });
   assert.equal(me.data.user.companyId, second.data.companyId);
@@ -164,7 +127,7 @@ test("photos and private files (fake Cloudinary)", async (t) => {
     return failing ? Response.json({ error: { message: "no" } }, { status: 500 }) : Response.json({ secure_url: `https://res.cloudinary.com/demo/image/upload/v1/${id}` });
   });
   const send = async (method: string, path: string, bytes: Buffer | null, cookie = owner) => {
-    const res = await dispatch(new Request(`http://localhost:5180/api/v1${path}`, { method, headers: { origin: "http://localhost:5180", cookie, "x-file-name": encodeURIComponent("CNIC علی.pdf") }, body: bytes && new Uint8Array(bytes) }));
+    const res = await raw(method, path, cookie, bytes && new Uint8Array(bytes), { "x-file-name": encodeURIComponent("CNIC علی.pdf") });
     return { status: res.status, location: res.headers.get("location"), data: res.status === 302 ? null : await res.json() };
   };
   const jpg = Buffer.from("\xff\xd8\xff rest of image", "latin1");
@@ -223,6 +186,148 @@ test("owner changes their own sign-in email", async () => {
   assert.equal((await signIn("owner@test.local", OWNER_PASSWORD)).status, 401);
   assert.equal((await signIn("boss@test.local", OWNER_PASSWORD)).status, 200);
   assert.equal((await change({ email: "owner@test.local" })).status, 200);
+});
+
+test("payments: VAT, receipt numbers, balance, void, privacy", async () => {
+  const org = (trn: string) => call("PUT", "/organizations/current", { cookie: owner, body: { name: "Gym", country: "AE", trn } });
+  assert.equal((await org("123")).status, 400);
+  assert.equal((await org("100000000000003")).status, 200);
+  const plan = await call("POST", "/plans", { cookie: owner, body: { name: "Paid", price: 315, durationMonths: 1 } });
+  const make = async (email: string) => (await call("POST", "/clients", { cookie: owner, body: { name: email, email, password: "welcome123", subscription: { planId: plan.data.id } } })).data.id as string;
+  const [a, b] = [await make("pay-a@test.local"), await make("pay-b@test.local")];
+  const pay = (clientId: string, amount: number, extra = {}) => call("POST", "/payments", { cookie: owner, body: { clientId, amount, method: "CARD", ...extra } });
+
+  assert.equal((await pay(a, 1.005)).status, 400);
+  assert.equal((await pay(a, -5)).status, 400);
+  assert.equal((await pay(a, 5, { paidOn: addDays(today, 1) })).status, 400);
+  const first = await pay(a, 210);
+  assert.equal(first.status, 200, JSON.stringify(first.data));
+  const both = await Promise.all([pay(b, 100.5), pay(b, 14.5)]);
+  assert.deepEqual(both.map((r) => r.status), [200, 200]);
+
+  const receipt = (await call("GET", `/payments/${first.data.id}/receipt`, { cookie: owner })).data;
+  assert.equal(receipt.amount, 21000);
+  assert.equal(receipt.vat, 1000);
+  assert.equal(receipt.trn, "100000000000003");
+  let list = (await call("GET", "/payments", { cookie: owner })).data;
+  assert.deepEqual(list.payments.map((p: any) => p.number), [3, 2, 1]);
+  assert.deepEqual(list.owing.map((o: any) => [o.id, o.balance]).sort(), [[a, 10500], [b, 20000]].sort());
+
+  const login = await signIn("pay-b@test.local", "welcome123");
+  await call("POST", "/auth/change-password", { cookie: login.cookie, body: { currentPassword: "welcome123", newPassword: "paypass111" } });
+  assert.equal((await call("GET", `/payments/${first.data.id}/receipt`, { cookie: login.cookie })).status, 404); // someone else's
+  assert.equal((await call("GET", `/payments/${both[0].data.id}/receipt`, { cookie: login.cookie })).status, 200);
+  assert.equal((await call("GET", "/payments", { cookie: login.cookie })).status, 403);
+  assert.equal((await call("GET", "/my/membership", { cookie: login.cookie })).data.balance, 20000);
+
+  assert.equal((await call("DELETE", `/payments/${first.data.id}`, { cookie: owner })).status, 200);
+  assert.equal((await call("DELETE", `/payments/${first.data.id}`, { cookie: owner })).status, 404);
+  list = (await call("GET", "/payments", { cookie: owner })).data;
+  assert.equal(list.owing.find((o: any) => o.id === a).balance, 31500);
+  assert.equal((await call("DELETE", `/clients/${a}`, { cookie: owner })).status, 409);
+  assert.equal((await call("PUT", "/organizations/current", { cookie: owner, body: { name: "Gym", country: "PK" } })).status, 409);
+
+  const reports = (await call("GET", "/reports", { cookie: owner })).data;
+  assert.equal(reports.months.length, 6);
+  assert.equal(reports.months.at(-1).month, today.slice(0, 7));
+  assert.equal(reports.months.at(-1).amount, 11500);
+});
+
+test("classes: timezone, booking rules, last place", async () => {
+  assert.equal(zonedTime("2027-01-10", "18:30", "Asia/Dubai").toISOString(), "2027-01-10T14:30:00.000Z");
+  const plan = (await call("GET", "/plans", { cookie: owner })).data.find((p: any) => p.name === "Paid").id;
+  const person = async (email: string, gender: string, member = true) => {
+    await call("POST", "/clients", { cookie: owner, body: { name: email, email, gender, password: "welcome123", ...(member ? { subscription: { planId: plan } } : {}) } });
+    const s = await signIn(email, "welcome123");
+    await call("POST", "/auth/change-password", { cookie: s.cookie, body: { currentPassword: "welcome123", newPassword: "classpass1" } });
+    return s.cookie!;
+  };
+  const [amna, zara, omar, nomember] = [await person("amna@test.local", "Female"), await person("zara@test.local", "Female"), await person("omar@test.local", "Male"), await person("none@test.local", "Female", false)];
+  await call("POST", "/staff", { cookie: owner, body: { name: "Coach", isTrainer: true, visaExpiry: addDays(today, 10) } });
+  const trainer = (await call("GET", "/staff", { cookie: owner })).data[0];
+  assert.equal(trainer.visaExpiry, addDays(today, 10));
+  const day = addDays(today, 1);
+  const body = { name: "Ladies HIIT", trainerId: trainer.id, day, time: "18:30", durationMinutes: 45, capacity: 1, ladiesOnly: true, weeks: 3 };
+  assert.equal((await call("POST", "/classes", { cookie: owner, body: { ...body, day: addDays(today, -1) } })).status, 400);
+  assert.equal((await call("POST", "/classes", { cookie: owner, body: { ...body, trainerId: "nope" } })).status, 400);
+  assert.equal((await call("POST", "/classes", { cookie: owner, body })).status, 200);
+
+  const offered = (await call("GET", "/my/classes", { cookie: amna })).data;
+  assert.equal(offered.length, 2);
+  assert.equal(offered[0].day, day);
+  const book = (cookie: string, id = offered[0].id) => call("PUT", `/my/classes/${id}`, { cookie });
+  assert.equal((await book(omar)).status, 403);
+  assert.equal((await book(nomember)).status, 403);
+  const race = await Promise.all([book(amna), book(zara)]);
+  assert.deepEqual(race.map((r) => r.status).sort(), [200, 409]);
+  const winner = race[0].status === 200 ? amna : zara;
+  const week = (await call("GET", `/classes?from=${day}`, { cookie: owner })).data;
+  assert.equal(week.classes[0].clients.length, 1);
+  assert.equal(week.classes[0].trainer.name, "Coach");
+  assert.ok(!JSON.stringify((await call("GET", "/my/classes", { cookie: omar })).data).includes("@test.local"));
+  assert.equal((await call("DELETE", `/my/classes/${offered[0].id}`, { cookie: winner })).status, 200);
+  assert.equal((await book(zara)).status, 200);
+  assert.equal((await call("DELETE", `/classes/${offered[0].id}`, { cookie: owner })).status, 200);
+  assert.equal((await book(amna)).status, 409);
+});
+
+test("check-ins, tickets, announcements, boards and module switches", async () => {
+  const clients = (await call("GET", "/clients", { cookie: owner })).data;
+  const id = (email: string) => clients.find((c: any) => c.email === email).id;
+  const visit = (clientId: string, extra = {}) => call("POST", "/checkins", { cookie: owner, body: { clientId, ...extra } });
+  assert.deepEqual((await Promise.all([visit(id("amna@test.local")), visit(id("amna@test.local"))])).map((r) => r.status).sort(), [200, 409]);
+  assert.equal((await visit(id("none@test.local"))).data.code, "NO_MEMBERSHIP");
+  assert.equal((await visit(id("none@test.local"), { allowWithoutMembership: true })).status, 200);
+  assert.equal((await call("GET", "/checkins", { cookie: owner })).data.visits.length, 2);
+  const reports = (await call("GET", "/reports", { cookie: owner })).data;
+  assert.equal(reports.visits, 2);
+  assert.equal(reports.hours[0].hour, Number(new Intl.DateTimeFormat("en-GB", { hour: "2-digit", hourCycle: "h23", timeZone: "Asia/Dubai" }).format(new Date())));
+
+  const amna = (await signIn("amna@test.local", "classpass1")).cookie!;
+  const omar = (await signIn("omar@test.local", "classpass1")).cookie!;
+  assert.equal((await call("POST", "/tickets", { cookie: amna, body: { subject: "Locker", body: "It is broken", priority: "URGENT" } })).status, 200);
+  const ticket = (await call("GET", "/tickets", { cookie: owner })).data.tickets[0];
+  assert.deepEqual([ticket.number, ticket.needsReply, ticket.priority], [1, true, "MEDIUM"]); // a client can't set the priority
+  assert.equal((await call("GET", "/tickets", { cookie: omar })).data.tickets.length, 0);
+  assert.equal((await call("GET", `/tickets/${ticket.id}/messages`, { cookie: omar })).status, 404);
+  assert.equal((await call("POST", `/tickets/${ticket.id}/messages`, { cookie: omar, body: { body: "hi" } })).status, 404);
+  assert.equal((await call("POST", `/tickets/${ticket.id}/messages`, { cookie: owner, body: { body: "Hidden note", internal: true } })).status, 200);
+  assert.equal((await call("GET", "/tickets", { cookie: owner })).data.tickets[0].needsReply, true);
+  assert.equal((await call("POST", `/tickets/${ticket.id}/messages`, { cookie: owner, body: { body: "Fixed" } })).status, 200);
+  assert.equal((await call("PUT", `/tickets/${ticket.id}`, { cookie: amna, body: { status: "RESOLVED" } })).status, 403);
+  assert.equal((await call("PUT", `/tickets/${ticket.id}`, { cookie: owner, body: { status: "RESOLVED", priority: "HIGH" } })).status, 200);
+  const seen = await call("GET", `/tickets/${ticket.id}/messages`, { cookie: amna });
+  assert.deepEqual(seen.data.map((m: any) => [m.body, m.authorName]), [["It is broken", "amna@test.local"], ["Fixed", "Gym"]]);
+  const listed = (await call("GET", "/tickets", { cookie: amna })).data;
+  assert.deepEqual([listed.tickets[0].priority, listed.team], [null, []]);
+  await call("POST", `/tickets/${ticket.id}/messages`, { cookie: amna, body: { body: "Broken again" } });
+  assert.equal((await call("GET", "/tickets", { cookie: owner })).data.tickets[0].status, "OPEN");
+
+  assert.equal((await call("POST", "/announcements", { cookie: amna, body: { title: "Spam", body: "x" } })).status, 403);
+  assert.equal((await call("POST", "/announcements", { cookie: owner, body: { title: "Eid hours", body: "Open 4pm" } })).status, 200);
+  assert.equal((await call("GET", "/announcements", { cookie: amna })).data[0].title, "Eid hours");
+
+  const board = (await call("POST", "/boards", { cookie: owner, body: { name: "Shop floor" } })).data.id;
+  assert.equal((await call("GET", "/boards", { cookie: amna })).status, 403);
+
+  // Other organizations can't reach any of it.
+  const { organizations } = (await call("GET", "/auth/me", { cookie: owner })).data;
+  const move = (o: any) => call("POST", "/organizations/switch", { cookie: owner, body: { membershipId: o.membershipId } });
+  await move(organizations.find((o: any) => o.companyId !== gym));
+  const { user } = (await call("GET", "/auth/me", { cookie: owner })).data;
+  assert.deepEqual([user.currency, user.timezone], ["PKR", "Asia/Karachi"]);
+  assert.equal((await call("GET", "/payments", { cookie: owner })).data.payments.length, 0);
+  assert.equal((await call("GET", "/staff", { cookie: owner })).data.length, 0);
+  assert.equal((await call("GET", "/tickets", { cookie: owner })).data.tickets.length, 0);
+  assert.equal((await call("GET", `/boards/${board}`, { cookie: owner })).status, 404);
+  assert.equal((await visit(id("amna@test.local"))).status, 404);
+  assert.equal((await call("POST", "/payments", { cookie: owner, body: { clientId: id("amna@test.local"), amount: 5, method: "CASH" } })).status, 404);
+  await move(organizations.find((o: any) => o.companyId === gym));
+
+  assert.equal((await call("PUT", "/organizations/current/modules", { cookie: owner, body: { disabled: ["tickets"] } })).status, 200);
+  assert.equal((await call("GET", "/tickets", { cookie: amna })).status, 403);
+  assert.ok(!(await call("GET", "/auth/me", { cookie: amna })).data.user.modules.includes("tickets"));
+  await call("PUT", "/organizations/current/modules", { cookie: owner, body: { disabled: [] } });
 });
 
 test("request guards", async () => {

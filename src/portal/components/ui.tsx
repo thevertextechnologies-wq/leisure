@@ -1,29 +1,50 @@
-import { useEffect, useRef, useState, type ButtonHTMLAttributes, type FormEvent, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
-import { Eye, EyeOff, X } from "lucide-react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ButtonHTMLAttributes, type FormEvent, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
+import { Check, Eye, EyeOff, X } from "lucide-react";
+import { priorities, type Priority } from "../../../shared/config";
 import { errorText } from "../api";
+import { language, locale, t } from "../i18n";
 import type { Membership } from "../types";
 
 export const cn = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(" ");
-export const money = (amount: number, currency: string) => `${currency} ${amount.toLocaleString("en-PK")}`;
+export const money = (amount: number, currency: string) => `${currency} ${amount.toLocaleString("en-US")}`;
 export const day = (value: string | null) =>
-  value ? new Date(`${value.slice(0, 10)}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : "–";
-export const months = (n: number) => (n === 1 ? "1 month" : `${n} months`);
+  value ? new Date(`${value.slice(0, 10)}T00:00:00Z`).toLocaleDateString(locale, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : "–";
+export const months = (n: number) => (n === 1 ? t("1 month") : t("{n} months", { n }));
 
 const variants = {
-  primary: "bg-brand text-white hover:bg-brand-dark",
-  plain: "border border-line bg-white hover:bg-canvas",
-  danger: "border border-red-200 bg-white text-red-700 hover:bg-red-50",
+  primary: "bg-brand text-silk shadow-[0_8px_22px_-10px_rgb(203_63_48/0.8)] enabled:hover:-translate-y-px enabled:hover:bg-brand-dark",
+  plain: "glass enabled:hover:border-gold enabled:hover:bg-gold-soft",
+  dark: "bg-navy text-silk enabled:hover:bg-navy-deep",
+  danger: "border border-red-200 bg-silk text-red-700 enabled:hover:bg-red-50",
 };
+export const buttonClass = (variant: keyof typeof variants = "plain", className?: string) =>
+  cn("inline-flex min-h-10 items-center justify-center gap-2 whitespace-nowrap rounded-full px-4 text-sm font-semibold transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50", variants[variant], className);
 export function Button({ variant = "plain", className, type = "button", ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: keyof typeof variants }) {
-  return <button type={type} className={cn("inline-flex min-h-10 items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold transition disabled:opacity-50", variants[variant], className)} {...rest} />;
+  return <button type={type} className={buttonClass(variant, className)} {...rest} />;
 }
 
-export function Card({ title, action, children, className }: { title?: string; action?: ReactNode; children: ReactNode; className?: string }) {
+const tones = {
+  red: "bg-brand-soft text-brand-dark",
+  gold: "bg-gold-soft text-gold-dark",
+  blue: "bg-sky-soft text-sky-dark",
+  green: "bg-leaf-soft text-leaf-dark",
+  grey: "bg-navy/7 text-ink/80",
+  dark: "bg-navy text-silk",
+};
+export type Tone = keyof typeof tones;
+export const IconBox = ({ tone = "gold", className, children }: { tone?: Tone; className?: string; children: ReactNode }) => (
+  <span aria-hidden className={cn("grid size-9 shrink-0 place-items-center rounded-xl", tones[tone], className)}>{children}</span>
+);
+
+export function Card({ title, icon, tone, action, children, className, delay = 0 }: { title?: ReactNode; icon?: ReactNode; tone?: Tone; action?: ReactNode; children: ReactNode; className?: string; delay?: number }) {
   return (
-    <section className={cn("rounded-xl border border-line bg-white p-5", className)}>
+    <section className={cn("glass min-w-0 animate-reveal rounded-3xl p-5", className)} style={delay ? { animationDelay: `${Math.min(delay / 3, 150)}ms` } : undefined}>
       {(title || action) && (
         <header className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <h2 className="font-semibold">{title}</h2>
+          <div className="flex min-w-0 items-center gap-2.5">
+            {icon && <IconBox tone={tone} className="size-8">{icon}</IconBox>}
+            <h2 className="min-w-0 break-words font-semibold">{title}</h2>
+          </div>
           {action}
         </header>
       )}
@@ -34,17 +55,20 @@ export function Card({ title, action, children, className }: { title?: string; a
 
 export function PageHeader({ title, subtitle, action }: { title: ReactNode; subtitle?: ReactNode; action?: ReactNode }) {
   return (
-    <header className="mb-6 flex flex-wrap items-center justify-between gap-3">
-      <div className="min-w-0">
-        <h1 className="text-2xl font-bold tracking-tight">{title}</h1>
-        {subtitle && <p className="mt-1 text-sm text-muted">{subtitle}</p>}
+    <header className="mb-6 flex animate-reveal flex-wrap items-center justify-between gap-3">
+      <div className="flex min-w-0 items-stretch gap-3">
+        <span aria-hidden className="w-1 shrink-0 rounded-full bg-gradient-to-b from-brand to-gold" />
+        <div className="min-w-0">
+          <h1 className="break-words text-2xl font-bold tracking-tight sm:text-3xl">{title}</h1>
+          {subtitle && <p className="mt-1 text-sm text-muted">{subtitle}</p>}
+        </div>
       </div>
       {action && <div className="flex flex-wrap gap-2">{action}</div>}
     </header>
   );
 }
 
-const field = "mt-1.5 block min-h-10 w-full rounded-lg border border-line bg-white px-3 py-2 text-sm text-ink placeholder:text-muted/70 focus:border-brand";
+const field = "mt-1.5 block min-h-10 w-full rounded-2xl border border-navy/20 bg-silk px-4 py-2 text-sm text-ink outline-none transition placeholder:text-muted/70 focus:border-gold focus:shadow-[0_0_0_4px_rgb(241_169_52/0.25)]";
 export function Field({ label, hint, className, children }: { label: string; hint?: ReactNode; className?: string; children: ReactNode }) {
   return (
     <label className={cn("block text-sm font-medium", className)}>
@@ -62,8 +86,8 @@ export function PasswordInput(props: InputHTMLAttributes<HTMLInputElement>) {
   const [shown, setShown] = useState(false);
   return (
     <span className="relative block">
-      <Input {...props} type={shown ? "text" : "password"} className="pr-11" />
-      <button type="button" onClick={() => setShown(!shown)} aria-label={shown ? "Hide password" : "Show password"} className="absolute inset-y-0 right-0 grid w-10 place-items-center text-muted">
+      <Input {...props} type={shown ? "text" : "password"} className="pe-11" />
+      <button type="button" onClick={() => setShown(!shown)} aria-label={shown ? t("Hide password") : t("Show password")} className="absolute inset-y-0 end-0 grid w-10 place-items-center text-muted">
         {shown ? <EyeOff size={17} /> : <Eye size={17} />}
       </button>
     </span>
@@ -85,13 +109,36 @@ export function generatePassword() {
 }
 
 export const Alert = ({ children }: { children: ReactNode }) => (
-  <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">{children}</p>
+  <p role="alert" className="rounded-2xl bg-red-50 px-4 py-2.5 text-sm text-red-800">{children}</p>
 );
 export const Empty = ({ children }: { children: ReactNode }) => <p className="py-8 text-center text-sm text-muted">{children}</p>;
-export const Loading = ({ error }: { error?: string }) => (error ? <Alert>{error}</Alert> : <p className="py-10 text-center text-sm text-muted">Loading…</p>);
+export const Skeleton = ({ className }: { className?: string }) => <div aria-hidden className={cn("skeleton rounded-3xl", className)} />;
+/** Placeholder shapes while a list loads. */
+export const Loading = ({ error }: { error?: string }) =>
+  error ? <Alert>{error}</Alert> : (
+    <div role="status" className="space-y-3">
+      <span className="sr-only">{t("Loading")}</span>
+      {[0, 1, 2, 3].map((i) => (
+        <div key={i} aria-hidden className="flex items-center gap-3">
+          <Skeleton className="size-10 shrink-0 rounded-full" />
+          <div className="flex-1 space-y-2"><Skeleton className="h-3.5 w-2/5" /><Skeleton className="h-3 w-3/5" /></div>
+        </div>
+      ))}
+    </div>
+  );
+/** The same for a whole page. */
+export const PageLoading = ({ error }: { error?: string }) =>
+  error ? <Alert>{error}</Alert> : (
+    <div role="status">
+      <span className="sr-only">{t("Loading")}</span>
+      <Skeleton className="mb-6 h-10 w-56" />
+      <div className="mb-5 grid grid-cols-2 gap-4 lg:grid-cols-4">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-28" />)}</div>
+      <div className="grid gap-5 lg:grid-cols-2"><Skeleton className="h-64" /><Skeleton className="h-64" /></div>
+    </div>
+  );
 
 /** Form that shows server errors and blocks double submits. Values arrive as trimmed-by-server strings. */
-export function Form({ onSubmit, submitLabel, children, footer }: { onSubmit: (values: Record<string, string>) => Promise<unknown>; submitLabel: string; children: ReactNode; footer?: ReactNode }) {
+export function Form({ onSubmit, submitLabel, children, footer, done }: { done?: string; onSubmit: (values: Record<string, string>) => Promise<unknown>; submitLabel: string; children: ReactNode; footer?: ReactNode }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -102,6 +149,7 @@ export function Form({ onSubmit, submitLabel, children, footer }: { onSubmit: (v
     setError("");
     try {
       await onSubmit(values);
+      if (done) toast(done);
     } catch (e) {
       setError(errorText(e));
     } finally {
@@ -114,24 +162,24 @@ export function Form({ onSubmit, submitLabel, children, footer }: { onSubmit: (v
       {error && <Alert>{error}</Alert>}
       <div className="flex flex-wrap justify-end gap-2">
         {footer}
-        <Button type="submit" variant="primary" disabled={busy}>{busy ? "Please wait…" : submitLabel}</Button>
+        <Button type="submit" variant="primary" disabled={busy}>{busy ? t("Please wait…") : submitLabel}</Button>
       </div>
     </form>
   );
 }
 
 /** Native dialog: focus trap and Esc come from the browser. Render it only while open. */
-export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const dialog = ref.current;
     if (dialog && !dialog.open) dialog.showModal();
   }, []);
   return (
-    <dialog ref={ref} aria-label={title} onCancel={(e) => { e.preventDefault(); onClose(); }} className="max-h-[90dvh] w-[min(40rem,calc(100vw-2rem))] overflow-y-auto rounded-xl bg-white p-6 text-ink">
+    <dialog ref={ref} aria-label={title} onCancel={(e) => { e.preventDefault(); onClose(); }} className={cn("max-h-[92dvh] max-w-none overflow-y-auto rounded-[1.75rem] bg-silk p-5 text-ink shadow-2xl sm:p-7", wide ? "w-[min(56rem,calc(100vw-1.5rem))]" : "w-[min(40rem,calc(100vw-1.5rem))]")}>
       <header className="mb-5 flex items-center justify-between gap-3">
-        <h2 className="text-lg font-bold">{title}</h2>
-        <button type="button" onClick={onClose} aria-label="Close" className="grid size-9 place-items-center rounded-lg hover:bg-canvas"><X size={18} /></button>
+        <h2 className="min-w-0 break-words text-xl font-bold">{title}</h2>
+        <button type="button" onClick={onClose} aria-label={t("Close")} className="grid size-10 shrink-0 place-items-center rounded-full bg-navy/5 hover:bg-gold-soft"><X size={18} /></button>
       </header>
       {children}
     </dialog>
@@ -141,7 +189,7 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
 export function ConfirmModal({ title, message, confirmLabel, onConfirm, onClose }: { title: string; message: ReactNode; confirmLabel: string; onConfirm: () => Promise<unknown>; onClose: () => void }) {
   return (
     <Modal title={title} onClose={onClose}>
-      <Form submitLabel={confirmLabel} onSubmit={onConfirm} footer={<Button onClick={onClose}>Cancel</Button>}>
+      <Form submitLabel={confirmLabel} onSubmit={onConfirm} footer={<Button onClick={onClose}>{t("Cancel")}</Button>}>
         <div className="text-sm text-muted">{message}</div>
       </Form>
     </Modal>
@@ -149,30 +197,88 @@ export function ConfirmModal({ title, message, confirmLabel, onConfirm, onClose 
 }
 
 const states = {
-  ACTIVE: ["Active", "bg-emerald-100 text-emerald-900"],
-  EXPIRING: ["Expiring soon", "bg-amber-100 text-amber-900"],
-  EXPIRED: ["Expired", "bg-red-100 text-red-900"],
-  UPCOMING: ["Starts later", "bg-sky-100 text-sky-900"],
-  NONE: ["No membership", "bg-slate-100 text-slate-700"],
+  ACTIVE: [t("Active"), "green"],
+  EXPIRING: [t("Expiring soon"), "gold"],
+  EXPIRED: [t("Expired"), "red"],
+  UPCOMING: [t("Starts later"), "blue"],
+  NONE: [t("No membership"), "grey"],
 } as const;
-export const Badge = ({ className, children }: { className: string; children: ReactNode }) => (
-  <span className={cn("inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold", className)}>{children}</span>
+export const Badge = ({ tone = "grey", children }: { tone?: Tone; children: ReactNode }) => (
+  <span className={cn("inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold", tones[tone])}>{children}</span>
 );
-export const StateBadge = ({ state }: { state: Membership["state"] }) => <Badge className={states[state][1]}>{states[state][0]}</Badge>;
+export const StateBadge = ({ state }: { state: Membership["state"] }) => <Badge tone={states[state][1]}>{states[state][0]}</Badge>;
+const priorityTones = { LOW: "grey", MEDIUM: "blue", HIGH: "gold", URGENT: "red" } as const;
+export const PriorityBadge = ({ value }: { value: Priority }) => <Badge tone={priorityTones[value]}>{t(priorities[value])}</Badge>;
+
+/** Pill tabs. */
+export function Segmented<T extends string>({ label, options, value, onChange }: { label: string; options: readonly (readonly [T, string])[]; value: T; onChange: (value: T) => void }) {
+  return (
+    <div role="group" aria-label={label} className="glass-inset no-scrollbar inline-flex max-w-full overflow-x-auto rounded-full p-1">
+      {options.map(([key, text]) => (
+        <button key={key} type="button" aria-pressed={value === key} onClick={() => onChange(key)} className={cn("min-h-9 shrink-0 whitespace-nowrap rounded-full px-4 text-sm font-semibold transition", value === key ? "bg-navy text-silk shadow-md" : "text-muted hover:text-ink")}>{text}</button>
+      ))}
+    </div>
+  );
+}
+
+/** A number that counts up when it appears. */
+export function CountUp({ value, format = (n) => Math.round(n).toLocaleString("en-US") }: { value: number; format?: (n: number) => string }) {
+  const [shown, setShown] = useState(0);
+  useEffect(() => {
+    let frame = 0;
+    let start = 0;
+    const tick = (time: number) => {
+      start ||= time;
+      const p = Math.min(1, (time - start) / 400);
+      setShown(value * (1 - (1 - p) ** 3));
+      if (p < 1) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    // Background tabs get no frames: make sure the true number is there anyway.
+    const end = setTimeout(() => setShown(value), 500);
+    return () => { cancelAnimationFrame(frame); clearTimeout(end); };
+  }, [value]);
+  return <span className="tabular-nums">{format(shown)}</span>;
+}
+
+// ---------- Short messages at the top right ----------
+
+type Toast = { id: number; text: string; error: boolean };
+let toasts: Toast[] = [];
+const toastListeners = new Set<() => void>();
+const setToasts = (next: Toast[]) => { toasts = next; toastListeners.forEach((fn) => fn()); };
+let nextToast = 1;
+export function toast(text: string, error = false) {
+  const id = nextToast++;
+  setToasts([...toasts, { id, text, error }].slice(-3));
+  setTimeout(() => setToasts(toasts.filter((t) => t.id !== id)), error ? 7000 : 3500);
+}
+export function Toasts() {
+  const shown = useSyncExternalStore((fn) => (toastListeners.add(fn), () => void toastListeners.delete(fn)), () => toasts);
+  return (
+    <div aria-live="polite" className="no-print pointer-events-none fixed end-4 top-20 z-50 grid w-[min(22rem,calc(100vw-2rem))] gap-2">
+      {shown.map((t) => (
+        <p key={t.id} className={cn("flex animate-pop items-center gap-3 rounded-2xl bg-silk px-4 py-3 text-sm font-medium shadow-xl ring-1", t.error ? "text-red-800 ring-red-200" : "ring-navy/10")}>
+          <IconBox tone={t.error ? "red" : "green"} className="size-7">{t.error ? <X size={15} /> : <Check size={15} />}</IconBox><span className="min-w-0 break-words">{t.text}</span>
+        </p>
+      ))}
+    </div>
+  );
+}
 
 export function History({ periods, currency, onDelete }: { periods: { id: string; planName: string; price: number; startDate: string; endDate: string }[]; currency: string; onDelete?: (id: string) => void }) {
-  if (!periods.length) return <Empty>No memberships yet.</Empty>;
+  if (!periods.length) return <Empty>{t("No memberships yet.")}</Empty>;
   return (
     <ul className="divide-y divide-line">
       {periods.map((p) => (
         <li key={p.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-3 text-sm">
           <div>
             <div className="font-medium">{p.planName}</div>
-            <div className="text-muted">{day(p.startDate)} to {day(p.endDate)}</div>
+            <div className="text-muted">{t("{startDate} to {endDate}", { startDate: day(p.startDate), endDate: day(p.endDate) })}</div>
           </div>
           <div className="flex items-center gap-3">
             <span className="tabular-nums">{money(p.price, currency)}</span>
-            {onDelete && <button type="button" className="text-sm font-medium text-red-700 hover:underline" onClick={() => onDelete(p.id)}>Remove</button>}
+            {onDelete && <button type="button" className="text-sm font-medium text-red-700 hover:underline" onClick={() => onDelete(p.id)}>{t("Remove")}</button>}
           </div>
         </li>
       ))}
@@ -187,5 +293,23 @@ export function Avatar({ name, url, size = "size-10", fit = "fill" }: { name: st
   const shape = cn("shrink-0 rounded-full", size);
   if (url) return <img src={thumbnail(url, fit)} alt="" loading="lazy" className={cn(shape, "bg-canvas", fit === "fit" ? "object-contain" : "object-cover")} />;
   const initials = name.split(/\s+/).map((part) => part[0]).slice(0, 2).join("").toUpperCase();
-  return <span aria-hidden className={cn(shape, "grid place-items-center bg-brand-soft text-sm font-semibold text-brand-dark")}>{initials}</span>;
+  return <span aria-hidden className={cn(shape, "grid place-items-center bg-gradient-to-br from-gold-soft to-brand-soft font-semibold text-brand-dark", !/size-(7|8|9)\b/.test(size) ? "text-sm" : "text-xs")}>{initials}</span>;
 }
+
+/** Amounts in minor units: 21000 → AED 210.00 */
+export const minor = (amount: number, currency: string) => `${currency} ${(amount / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+export const clock = (value: string, timeZone: string) => new Date(value).toLocaleTimeString(language === "en" ? "en-US" : locale, { hour: "numeric", minute: "2-digit", timeZone });
+export const dateTime = (value: string, timeZone: string) => new Date(value).toLocaleString(locale, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone });
+export const today = (timeZone: string) => new Intl.DateTimeFormat("en-CA", { timeZone }).format(new Date());
+export const shiftDay = (value: string, days: number) => new Date(Date.parse(`${value}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+export const weekday = (value: string) => new Date(`${value}T00:00:00Z`).toLocaleDateString(locale, { weekday: "long", day: "numeric", month: "short", timeZone: "UTC" });
+
+export const Checkbox = ({ label, ...rest }: InputHTMLAttributes<HTMLInputElement> & { label: string }) => (
+  <label className="flex min-h-10 items-center gap-3 text-sm font-medium"><input type="checkbox" className="size-4 accent-brand" {...rest} /> {label}</label>
+);
+
+export const duration = (minutes: number) => t("{n} h {n2} min", { n: Math.floor(minutes / 60), n2: minutes % 60 });
+/** A quiet text button inside lists. */
+export const TextButton = ({ danger, className, ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { danger?: boolean }) => (
+  <button type="button" className={cn("min-h-8 font-semibold hover:underline disabled:opacity-50", danger ? "text-red-700" : "text-brand", className)} {...rest} />
+);

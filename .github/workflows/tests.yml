@@ -1,0 +1,26 @@
+name: Tests
+on:
+  push: { branches: [main] }
+  pull_request:
+permissions: { contents: read }
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env: { POSTGRES_USER: leisure, POSTGRES_PASSWORD: leisure, POSTGRES_DB: leisure }
+        ports: ["54329:5432"]
+        options: --health-cmd "pg_isready -U leisure" --health-interval 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://leisure:leisure@127.0.0.1:54329/leisure
+      DIRECT_URL: postgresql://leisure:leisure@127.0.0.1:54329/leisure
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build

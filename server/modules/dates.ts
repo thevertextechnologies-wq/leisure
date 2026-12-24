@@ -9,6 +9,20 @@ export const toDay = (date: Date) => date.toISOString().slice(0, 10);
 /** Today's calendar day where the organization is. */
 export const todayIn = (timezone: string) => new Intl.DateTimeFormat("en-CA", { timeZone: timezone }).format(new Date());
 
+/** The instant a local wall-clock time happens in a timezone. */
+export function zonedTime(day: string, time: string, timezone: string) {
+  const guess = new Date(`${day}T${time}:00.000Z`);
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-CA", { timeZone: timezone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" })
+      .formatToParts(guess)
+      .map((p) => [p.type, p.value]),
+  );
+  const shown = Date.UTC(+parts.year, +parts.month - 1, +parts.day, +parts.hour, +parts.minute);
+  return new Date(guess.getTime() - (shown - guess.getTime()));
+}
+
+export const dayIn = (date: Date, timezone: string) => new Intl.DateTimeFormat("en-CA", { timeZone: timezone }).format(date);
+
 export function addDays(day: string, days: number) {
   const date = toDate(day);
   date.setUTCDate(date.getUTCDate() + days);
