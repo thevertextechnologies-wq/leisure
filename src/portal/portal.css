@@ -1,0 +1,22 @@
+@import "tailwindcss";
+@import "@fontsource-variable/figtree";
+
+@theme {
+  --font-sans: "Figtree Variable", ui-sans-serif, system-ui, sans-serif;
+  --color-ink: #14211e;
+  --color-muted: #5b6b67;
+  --color-line: #dde4e1;
+  --color-canvas: #f3f6f5;
+  --color-side: #10231f;
+  --color-brand: #0f766e;
+  --color-brand-dark: #0b5d57;
+  --color-brand-soft: #dff1ee;
+}
+
+@layer base {
+  body { @apply bg-canvas font-sans text-ink antialiased; }
+  button:not(:disabled), select { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--color-brand); outline-offset: 2px; }
+  dialog { margin: auto; }
+  dialog::backdrop { background: rgb(16 35 31 / 0.5); }
+}

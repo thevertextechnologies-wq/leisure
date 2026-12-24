@@ -1,0 +1,38 @@
+/** Bridges Node's (req, res), used by Vercel and the Vite dev server, to router.ts. */
+import type { IncomingMessage, ServerResponse } from "node:http";
+import { dispatch } from "./router.js";
+
+export default async function handler(req: IncomingMessage, res: ServerResponse) {
+  const url = new URL(req.url ?? "/", "http://internal");
+  // vercel.json rewrites /api/v1/* to this function as ?__route=v1/...; restore the real path.
+  const routed = url.searchParams.get("__route");
+  if (routed !== null) url.pathname = `/api/${routed}`;
+
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > 1024 * 1024) {
+      res.statusCode = 413;
+      res.end();
+      return;
+    }
+    chunks.push(chunk);
+  }
+
+  const headers = new Headers();
+  for (const [key, value] of Object.entries(req.headers)) {
+    if (value !== undefined) headers.set(key, Array.isArray(value) ? value.join(", ") : value);
+  }
+  const response = await dispatch(
+    new Request(url, { method: req.method, headers, body: chunks.length ? new Uint8Array(Buffer.concat(chunks)) : undefined }),
+  );
+
+  res.statusCode = response.status;
+  response.headers.forEach((value, key) => res.setHeader(key, value));
+  res.setHeader("Cache-Control", "no-store");
+  res.end(Buffer.from(await response.arrayBuffer()));
+}
+
+// Vercel must not consume the body before we read it.
+export const config = { api: { bodyParser: false } };

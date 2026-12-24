@@ -1,0 +1,12 @@
+-- Supabase serves the public schema over its own API. RLS without policies blocks that API;
+-- the portal connects as the table owner, which RLS does not affect.
+ALTER TABLE "Company" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "User" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "OrganizationMember" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "AuthSession" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "Client" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "MembershipPlan" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "Subscription" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "AuditLog" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "RateLimitBucket" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE IF EXISTS "_prisma_migrations" ENABLE ROW LEVEL SECURITY;
