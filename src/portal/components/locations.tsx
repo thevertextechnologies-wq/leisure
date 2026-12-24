@@ -77,7 +77,7 @@ function LocationModal({ location, onClose, onSaved }: { location: Location | nu
       }}>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label={t("Name")}><Input name="name" required minLength={2} maxLength={80} placeholder={t("Dubai Marina")} defaultValue={location?.name} /></Field>
-          <Field label={t("Radius in metres")} hint={t("100 to 200 suits most buildings.")}><Input name="radiusM" type="number" min={30} max={2000} required defaultValue={location?.radiusM ?? 150} /></Field>
+          <Field label={t("Radius in metres")} hint={t("75 metres is about 100 steps.")}><Input name="radiusM" type="number" min={30} max={2000} required defaultValue={location?.radiusM ?? 75} /></Field>
         </div>
         <Field label={t("Address")}><Input name="address" maxLength={300} defaultValue={location?.address ?? ""} /></Field>
         <Field label={t("Coordinates")} hint={t("In Google Maps, right-click the building and click the numbers to copy them.")}><Input name="coordinates" required placeholder="25.0805, 55.1403" value={coordinates} onChange={(e) => setCoordinates(e.target.value)} /></Field>

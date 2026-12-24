@@ -14,7 +14,7 @@ after(() => db.$disconnect());
 // Nothing in this file may reach the internet.
 globalThis.fetch = async () => { throw new Error("no network in tests"); };
 
-type Role = "OWNER" | "MANAGER" | "RECEPTIONIST" | "TRAINER" | "CLIENT";
+type Role = "OWNER" | "MANAGER" | "RECEPTIONIST" | "ACCOUNTANT" | "TRAINER" | "STAFF" | "CLIENT";
 let people = 0;
 /** A person with a session, made directly so the file stays fast. */
 async function person(companyId: string, role: Role, extra: { mustChangePassword?: boolean } = {}) {
@@ -23,7 +23,7 @@ async function person(companyId: string, role: Role, extra: { mustChangePassword
   else if (role !== "OWNER") await db.staff.create({ data: { companyId, name: user.name, userId: user.id, isTrainer: role === "TRAINER" } });
   return { id: user.id, cookie: (await startSession(user.id, user.memberships[0].id, "test")).split(";")[0] };
 }
-const roles: Role[] = ["OWNER", "MANAGER", "RECEPTIONIST", "TRAINER", "CLIENT"];
+const roles: Role[] = ["OWNER", "MANAGER", "RECEPTIONIST", "ACCOUNTANT", "TRAINER", "STAFF", "CLIENT"];
 const us = Object.fromEntries(await Promise.all(roles.map(async (role) => [role, await person(gym, role)] as const))) as Record<Role, { id: string; cookie: string }>;
 const guarded = routes.filter((r) => r.access !== "public");
 const url = (pattern: string, id = "does-not-exist") => pattern.replace(/:\w+/g, id);
@@ -192,7 +192,9 @@ test("two-step sign-in: setup, codes work once, recovery codes, switching off", 
   assert.ok((await signIn("owner@test.local", OWNER_PASSWORD)).cookie);
   const elsewhere = (await signIn("owner@test.local", OWNER_PASSWORD)).cookie!;
   assert.equal((await call("PUT", "/auth/two-step", { cookie: owner, body: { code: "000000" } })).status, 400);
-  const on = await call("PUT", "/auth/two-step", { cookie: owner, body: { code: codeAt(secret, currentStep() - 1) }, headers: { "idempotency-key": "two-step-setup-0002" } });
+  // Fixed codes, so that the test does not depend on the 30 seconds running out in the middle of it.
+  const step = currentStep();
+  const on = await call("PUT", "/auth/two-step", { cookie: owner, body: { code: codeAt(secret, step) }, headers: { "idempotency-key": "two-step-setup-0002" } });
   assert.equal(on.data.recoveryCodes.length, 8, JSON.stringify(on.data));
   assert.equal((await call("GET", "/auth/me", { cookie: elsewhere })).status, 401);
 
@@ -207,8 +209,8 @@ test("two-step sign-in: setup, codes work once, recovery codes, switching off", 
   assert.deepEqual([half.status, half.data, half.cookie], [200, { needsCode: true }, undefined]);
   assert.equal((await enter("123456")).status, 401);
   // The code that confirmed the setup is used up.
-  assert.equal((await enter(codeAt(secret, currentStep() - 1))).status, 401);
-  const code = codeAt(secret, currentStep());
+  assert.equal((await enter(codeAt(secret, step))).status, 401);
+  const code = codeAt(secret, step + 1);
   const twice = await Promise.all([enter(code), enter(code)]);
   assert.deepEqual(twice.map((r) => r.status).sort(), [200, 401]);
   const recovery = on.data.recoveryCodes[3];

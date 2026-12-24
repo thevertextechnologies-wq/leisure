@@ -36,3 +36,12 @@ export function periodEnd(start: string, months: number) {
   if (d > daysInTarget) return toDay(new Date(Date.UTC(y, m - 1 + months, daysInTarget)));
   return addDays(toDay(new Date(Date.UTC(y, m - 1 + months, d))), -1);
 }
+
+/** A month such as "2026-12" (the current one if missing or wrong) with the moments where it starts and ends. */
+export function monthRange(param: string | null, timezone: string) {
+  const month = param && /^\d{4}-(0[1-9]|1[0-2])$/.test(param) ? param : todayIn(timezone).slice(0, 7);
+  const [y, m] = month.split("-").map(Number);
+  const next = toDate(`${month}-01`);
+  next.setUTCFullYear(y, m, 1);
+  return { month, gte: zonedTime(`${month}-01`, "00:00", timezone), lt: zonedTime(next.toISOString().slice(0, 10), "00:00", timezone) };
+}

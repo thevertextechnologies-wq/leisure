@@ -1,5 +1,5 @@
 /** The Command Centre. Each role only receives the parts it may see; the rest is null. */
-import { DESK, MANAGERS } from "../../shared/config.js";
+import { COACHES, DESK, MANAGERS, MONEY, REPORTS } from "../../shared/config.js";
 import type { Session } from "../auth/session.js";
 import { db } from "../db.js";
 import { openSince } from "./attendance.js";
@@ -63,13 +63,14 @@ export async function getDashboard(session: Session) {
   const isManager = MANAGERS.includes(role);
   const when = <T>(condition: boolean, load: () => Promise<T>) => (condition ? load() : Promise.resolve(null));
 
+  const week = when(COACHES.includes(role) && modules.includes("training"), () => listTraining(session, today));
   const [clients, visits, income, owing, classes, training, cards, waiting, urgent, documents, onDuty, unread] = await Promise.all([
     when(isDesk, () => getClientStats(session)),
     when(isDesk && modules.includes("checkins"), () => getVisits(session, today)),
-    when(isManager && modules.includes("payments"), () => getIncome(session, today)),
-    when(isDesk && modules.includes("payments"), async () => (await listPayments(session)).owing),
-    when(modules.includes("classes"), async () => (await listClasses(session, today)).classes.filter((c) => !c.cancelledAt && (!isDesk || c.day === today)).slice(0, 12)),
-    when(modules.includes("training"), async () => (await listTraining(session, today)).sessions.filter((s) => !isDesk || s.day === today).slice(0, 12)),
+    when(REPORTS.includes(role) && modules.includes("payments"), () => getIncome(session, today)),
+    when(MONEY.includes(role) && modules.includes("payments"), async () => (await listPayments(session)).owing),
+    when(COACHES.includes(role) && modules.includes("classes"), async () => (await listClasses(session, today)).classes.filter((c) => !c.cancelledAt && (!isDesk || c.day === today)).slice(0, 12)),
+    week.then((w) => w && w.sessions.filter((s) => !isDesk || s.day === today).slice(0, 12)),
     when(modules.includes("tasks"), () => myCards(session, 8)),
     when(isDesk && modules.includes("tickets"), () => db.ticket.count({ where: { companyId, needsReply: true, status: { not: "RESOLVED" } } })),
     when(isDesk && modules.includes("tickets"), () => db.ticket.count({ where: { companyId, priority: "URGENT", status: { not: "RESOLVED" } } })),
@@ -84,6 +85,17 @@ export async function getDashboard(session: Session) {
     when(modules.includes("chat"), () => unreadMessages(session)),
   ]);
 
+  const plan = await week;
+  const now = new Date();
+  /** A trainer's own clients, each with the next session. */
+  const myClients = plan && role === "TRAINER"
+    ? plan.clients.map((c) => ({ id: c.id, name: c.name, photoUrl: c.photoUrl, goal: c.goal, next: plan.sessions.find((s) => s.client.id === c.id && s.status === "PLANNED" && s.startsAt > now)?.startsAt ?? null }))
+    : null;
+  /** For managers: who looks after whom. */
+  const trainers = plan && isManager
+    ? plan.trainers.map((trainer) => ({ ...trainer, clients: plan.clients.filter((c) => c.trainerId === trainer.id).map((c) => c.name), sessions: plan.sessions.filter((s) => s.trainer?.id === trainer.id).length }))
+    : null;
+
   const alerts: Alert[] = [];
   const alert = (count: number | null | undefined, level: Alert["level"], title: (n: number) => string, detail: string, href: string) => {
     if (count) alerts.push({ level, title: title(count), detail, href });
@@ -96,7 +108,7 @@ export async function getDashboard(session: Session) {
   alert(clients?.counts.expiring, "medium", (n) => `${plural(n, "membership")} ending within 7 days`, "Call them to renew", "/clients");
   alert(unread, "info", (n) => plural(n, "unread message"), "From your team", "/chat");
 
-  return { clients, visits, income, classes, training, cards, onDuty, alerts };
+  return { clients, visits, income, classes, training, cards, onDuty, alerts, myClients, trainers };
 }
 
 /** Small numbers next to the menu items. */

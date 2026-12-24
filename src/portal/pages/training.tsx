@@ -20,6 +20,12 @@ export function TrainingPage({ me }: { me: Me }) {
   const [planning, setPlanning] = useState<Client | null>(null);
   const saved = () => { setEditing(null); setPlanning(null); reload(); };
   const days = [...new Set(data?.sessions.map((s) => s.day))];
+  const known = new Set(data?.trainers.map((trainer) => trainer.id));
+  /** Who looks after whom; clients without a trainer come last. */
+  const groups = data ? [
+    ...data.trainers.map((trainer) => ({ name: trainer.name, clients: data.clients.filter((c) => c.trainerId === trainer.id) })),
+    { name: t("No trainer"), clients: data.clients.filter((c) => !c.trainerId || !known.has(c.trainerId)) },
+  ].filter((group) => group.clients.length) : [];
   return (
     <>
       <PageHeader title={t("Training")} subtitle={t("{from} to {from2}", { from: formatDay(from), from2: formatDay(shiftDay(from, 6)) })} action={
@@ -50,13 +56,16 @@ export function TrainingPage({ me }: { me: Me }) {
         <Card title={isDesk ? t("Clients and trainers") : t("Your clients")} icon={<Dumbbell size={16} />} delay={80}>
           {!data ? <Loading error={error} /> : !data.clients.length ? <Empty>{isDesk ? t("No active clients yet.") : t("No clients are assigned to you yet. The front desk does that here.")}</Empty> : (
             <ul className="max-h-[32rem] divide-y divide-line overflow-y-auto">
-              {data.clients.map((c) => (
+              {(isDesk ? groups : [{ name: "", clients: data.clients }]).flatMap((group) => [
+                group.name && <li key={group.name} className="sticky top-0 z-10 flex justify-between gap-3 bg-silk py-2 text-sm font-bold"><span className="truncate">{group.name}</span><span className="tabular-nums text-muted">{group.clients.length}</span></li>,
+                ...group.clients.map((c) => (
                 <li key={c.id} className="flex items-center gap-3 py-3 text-sm">
                   <Avatar name={c.name} url={c.photoUrl} />
-                  <span className="min-w-0 flex-1"><span className="block truncate font-semibold">{c.name}</span><span className="block truncate text-muted">{[isDesk && (data.trainers.find((t) => t.id === c.trainerId)?.name ?? t("No trainer")), c.goal].filter(Boolean).join(", ") || t("No goal yet")}</span></span>
+                  <span className="min-w-0 flex-1"><span className="block truncate font-semibold">{c.name}</span><span className="block truncate text-muted">{c.goal ?? t("No goal yet")}</span></span>
                   <TextButton onClick={() => setPlanning(c)}>{t("Plan")}</TextButton>
                 </li>
-              ))}
+                )),
+              ])}
             </ul>
           )}
         </Card>

@@ -5,12 +5,14 @@ import { useApi, usePolling } from "../api";
 import { locale, t, tServer } from "../i18n";
 import { BriefCard } from "../components/assistant";
 import { DayChart, BarTable } from "../components/charts";
-import { Avatar, Button, buttonClass, Card, clock, cn, CountUp, day, Empty, IconBox, PageLoading, PriorityBadge, weekday, type Tone } from "../components/ui";
+import { Avatar, Button, buttonClass, Card, clock, cn, CountUp, dateTime, day, Empty, IconBox, PageLoading, PriorityBadge, weekday, type Tone } from "../components/ui";
 import { Link } from "../router";
 import type { ClientRow, Me, Option } from "../types";
 
 type Entry = { id: string; startsAt: string; day: string };
 type Dashboard = {
+  myClients: { id: string; name: string; photoUrl: string | null; goal: string | null; next: string | null }[] | null;
+  trainers: { id: string; name: string; clients: string[]; sessions: number }[] | null;
   clients: { counts: { clients: number; running: number; expiring: number; expired: number; newThisMonth: number }; expiring: ClientRow[]; expired: ClientRow[]; recent: ClientRow[] } | null;
   visits: { today: number; trend: { day: string; count: number }[]; places: { name: string; count: number }[]; arrivals: { at: string; person: string; place: string | null }[] } | null;
   income: { month: number; previous: number } | null;
@@ -38,7 +40,7 @@ export function DashboardPage({ me, onAddClient }: { me: Me; onAddClient: () => 
   usePolling(reload, 60);
   if (!data) return <PageLoading error={error} />;
   const { timezone, currency } = me.user;
-  const { clients, visits, income, classes, training, cards, onDuty, alerts } = data;
+  const { clients, visits, income, classes, training, cards, onDuty, alerts, myClients, trainers } = data;
   const isTrainer = me.user.role === "TRAINER";
   const now = new Date();
   const hour = Number(new Intl.DateTimeFormat("en-GB", { hour: "2-digit", hourCycle: "h23", timeZone: timezone }).format(now));
@@ -75,13 +77,13 @@ export function DashboardPage({ me, onAddClient }: { me: Me; onAddClient: () => 
         </div>
       </section>
 
-      {clients && (
+      {(clients || income) && (
         <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-          <Tile label={t("Active clients")} icon={<Users size={18} />} tone="blue" delay={60} note={t("{n} joined this month", { n: clients.counts.newThisMonth })}><CountUp value={clients.counts.clients} /></Tile>
-          <Tile label={t("Running memberships")} icon={<HeartPulse size={18} />} tone="green" delay={120} note={t("{n} expired", { n: clients.counts.expired })}><CountUp value={clients.counts.running} /></Tile>
+          {clients && <><Tile label={t("Active clients")} icon={<Users size={18} />} tone="blue" delay={60} note={t("{n} joined this month", { n: clients.counts.newThisMonth })}><CountUp value={clients.counts.clients} /></Tile>
+          <Tile label={t("Running memberships")} icon={<HeartPulse size={18} />} tone="green" delay={120} note={t("{n} expired", { n: clients.counts.expired })}><CountUp value={clients.counts.running} /></Tile></>}
           {visits && <Tile label={t("Visits today")} icon={<ScanLine size={18} />} tone="gold" delay={180} note={t("{n} in 7 days", { n: visits.trend.reduce((a, d) => a + d.count, 0) })}><CountUp value={visits.today} /></Tile>}
           {income ? <Tile label={t("Income this month")} icon={<Wallet size={18} />} tone="red" delay={240} note={change === null ? t("No income in the same days last month") : t(change >= 0 ? "Up {n}% on the same days last month" : "Down {n}% on the same days last month", { n: Math.abs(change) })}><CountUp value={income.month / 100} format={(n) => `${currency} ${Math.round(n).toLocaleString("en-US")}`} /></Tile>
-            : <Tile label={t("Expiring in 7 days")} icon={<TrendingUp size={18} />} tone="red" delay={240}><CountUp value={clients.counts.expiring} /></Tile>}
+            : clients && <Tile label={t("Expiring in 7 days")} icon={<TrendingUp size={18} />} tone="red" delay={240}><CountUp value={clients.counts.expiring} /></Tile>}
         </div>
       )}
 
@@ -129,6 +131,34 @@ export function DashboardPage({ me, onAddClient }: { me: Me; onAddClient: () => 
                 ))}
               </ul>
             )}
+          </Card>
+        )}
+        {myClients && (
+          <Card title={t("Your clients")} icon={<Users size={16} />} tone="gold" className="lg:col-span-6" delay={380} action={<Link href="/training" className="text-sm font-semibold text-brand hover:underline">{t("Training")}</Link>}>
+            {!myClients.length ? <Empty>{t("No clients are assigned to you yet. The front desk does that here.")}</Empty> : (
+              <ul className="max-h-96 divide-y divide-line overflow-y-auto">
+                {myClients.map((c) => (
+                  <li key={c.id} className="flex items-center gap-3 py-2.5 text-sm">
+                    <Avatar name={c.name} url={c.photoUrl} size="size-9" />
+                    <span className="min-w-0 flex-1"><span className="block truncate font-semibold">{c.name}</span><span className="block truncate text-muted">{c.goal ?? t("No goal yet")}</span></span>
+                    <span className="shrink-0 text-end text-xs text-muted">{c.next ? dateTime(c.next, timezone) : t("No session planned")}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+        )}
+        {trainers && trainers.length > 0 && (
+          <Card title={t("Trainers and their clients")} icon={<Dumbbell size={16} />} tone="gold" className="lg:col-span-12" delay={420} action={<Link href="/training" className="text-sm font-semibold text-brand hover:underline">{t("Training")}</Link>}>
+            <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              {trainers.map((trainer) => (
+                <li key={trainer.id} className="glass-inset rounded-2xl p-3 text-sm">
+                  <span className="flex items-center justify-between gap-2"><b className="min-w-0 truncate font-semibold">{trainer.name}</b><span className="shrink-0 text-muted">{t("Clients: {n}", { n: trainer.clients.length })}</span></span>
+                  <span className="mt-1 line-clamp-2 text-muted">{trainer.clients.join(", ") || t("No clients yet.")}</span>
+                  <span className="mt-1 block text-xs text-muted">{t("Sessions in the next 7 days: {n}", { n: trainer.sessions })}</span>
+                </li>
+              ))}
+            </ul>
           </Card>
         )}
         {onDuty && (

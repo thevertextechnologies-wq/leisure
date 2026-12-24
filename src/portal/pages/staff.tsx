@@ -1,15 +1,15 @@
 import { useState } from "react";
 import { Plus } from "lucide-react";
-import { roleLabels, roleRank, staffRoles, type Role } from "../../../shared/config";
+import { gymJobs, roleLabels, roleRank, staffRoles, type Role } from "../../../shared/config";
 import { api, useApi } from "../api";
 import { t } from "../i18n";
 import { LocationField } from "../components/locations";
-import { Avatar, Badge, Button, Card, Checkbox, ConfirmModal, dateTime, day, Empty, Field, Form, Input, Loading, Modal, PageHeader, Select, shiftDay, Textarea, today } from "../components/ui";
+import { Avatar, Badge, Button, Card, Checkbox, cn, ConfirmModal, dateTime, day, Empty, Field, Form, Input, Loading, Modal, PageHeader, Select, shiftDay, Textarea, today } from "../components/ui";
 import type { Me } from "../types";
 import { NewPassword, type Credentials } from "./client-forms";
 
 type Staff = {
-  id: string; name: string; jobTitle: string | null; isTrainer: boolean; phone: string | null; email: string | null; monthlySalary: number | null; joinedOn: string | null;
+  id: string; name: string; jobTitle: string | null; isTrainer: boolean; phone: string | null; email: string | null; monthlySalary: number | null; joinedOn: string | null; shiftStart: string | null; shiftEnd: string | null;
   emiratesIdExpiry: string | null; visaExpiry: string | null; certificateExpiry: string | null; notes: string | null; isActive: boolean;
   locationId: string | null; location: string | null; role: Role | null; photoUrl: string | null; lastLoginAt: string | null;
 };
@@ -29,25 +29,54 @@ function Documents({ staff, now }: { staff: Staff; now: string }) {
   );
 }
 
+const roleTones: Partial<Record<Role, "red" | "blue" | "green" | "gold">> = { OWNER: "red", MANAGER: "red", RECEPTIONIST: "blue", ACCOUNTANT: "green", TRAINER: "gold" };
+export const RoleBadge = ({ role }: { role: Role }) => <Badge tone={roleTones[role] ?? "grey"}>{t(roleLabels[role])}</Badge>;
+
+/** Known jobs are saved in English and shown in the language of the person looking. */
+const jobName = (title: string) => (gymJobs.some((j) => j.title === title) ? t(title) : title);
+const jobTitle = (name: string) => gymJobs.find((j) => t(j.title) === name.trim())?.title ?? name;
+
+/** What each role reaches and how many people have it. Choosing one filters the list. */
+function RolesCard({ staff, role, onChange }: { staff: Staff[]; role: string; onChange: (role: string) => void }) {
+  return (
+    <Card title={t("Roles")} className="mb-5">
+      <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+        {(Object.keys(staffRoles) as (keyof typeof staffRoles)[]).map((key) => (
+          <li key={key}>
+            <button type="button" aria-pressed={role === key} onClick={() => onChange(role === key ? "" : key)} className={cn("glass-inset h-full w-full rounded-2xl p-3 text-start text-sm transition hover:border-gold", role === key && "border-gold bg-gold-soft")}>
+              <span className="flex items-center justify-between gap-2"><RoleBadge role={key} /><b className="tabular-nums">{staff.filter((s) => s.isActive && s.role === key).length}</b></span>
+              <span className="mt-1.5 block text-muted">{t(staffRoles[key])}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}
+
 export function StaffPage({ me, onCredentials }: { me: Me; onCredentials: (c: Credentials) => void }) {
   const [login, setLogin] = useState<Staff | null>(null);
   const { data, error, reload } = useApi<Staff[]>("/staff");
   const [editing, setEditing] = useState<Staff | "new" | null>(null);
   const [deleting, setDeleting] = useState<Staff | null>(null);
+  const [role, setRole] = useState("");
   const now = today(me.user.timezone);
+  const shown = data?.filter((s) => !role || s.role === role) ?? [];
   return (
     <>
       <PageHeader title={t("Staff")} subtitle={t("Documents that expire within 60 days are marked")} action={<Button variant="primary" onClick={() => setEditing("new")}><Plus size={16} /> {t("Add staff")}</Button>} />
       {!data ? <Loading error={error} /> : (
+        <>
+        <RolesCard staff={data} role={role} onChange={setRole} />
         <Card>
-          {!data.length ? <Empty>{t("No staff yet.")}</Empty> : (
+          {!shown.length ? <Empty>{t("No staff yet.")}</Empty> : (
             <ul className="divide-y divide-line">
-              {data.map((s) => (
+              {shown.map((s) => (
                 <li key={s.id} className="flex flex-wrap items-center gap-3 py-3 text-sm">
                   <Avatar name={s.name} url={s.photoUrl} />
                   <span className="min-w-40 flex-1">
-                    <span className="flex flex-wrap items-center gap-2 font-semibold">{s.name}{s.role && <Badge tone={s.role === "MANAGER" ? "red" : s.role === "RECEPTIONIST" ? "blue" : "gold"}>{t(roleLabels[s.role])}</Badge>}{!s.isActive && <Badge tone="grey">{t("No longer works here")}</Badge>}</span>
-                    <span className="block text-muted">{[s.jobTitle ?? (s.isTrainer ? "Trainer" : null), s.location, s.phone].filter(Boolean).join(", ") || t("No details")}</span>
+                    <span className="flex flex-wrap items-center gap-2 font-semibold">{s.name}{s.role && <RoleBadge role={s.role} />}{!s.isActive && <Badge tone="grey">{t("No longer works here")}</Badge>}</span>
+                    <span className="block text-muted">{[s.jobTitle ? jobName(s.jobTitle) : s.isTrainer ? t("Trainer") : null, s.location, s.shiftStart && t("Shift {from} to {until}", { from: s.shiftStart, until: s.shiftEnd ?? "?" }), s.phone].filter(Boolean).join(", ") || t("No details")}</span>
                     <span className="block text-xs text-muted">{!s.role ? t("No login") : s.lastLoginAt ? t("Last signed in {lastLoginAt}", { lastLoginAt: dateTime(s.lastLoginAt, me.user.timezone) }) : t("Has not signed in yet")}</span>
                     {s.isActive && <Documents staff={s} now={now} />}
                   </span>
@@ -57,6 +86,7 @@ export function StaffPage({ me, onCredentials }: { me: Me; onCredentials: (c: Cr
             </ul>
           )}
         </Card>
+        </>
       )}
       {editing && <StaffModal me={me} staff={editing === "new" ? null : editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); reload(); }} />}
       {login && <StaffLoginModal me={me} staff={login} onClose={() => setLogin(null)} onSaved={(c) => { setLogin(null); reload(); if (c) onCredentials(c); }} />}
@@ -73,17 +103,19 @@ function StaffModal({ me, staff, onClose, onSaved }: { me: Me; staff: Staff | nu
   return (
     <Modal title={staff ? t("Edit staff member") : t("Add staff member")} onClose={onClose}>
       <Form submitLabel={t("Save")} done={t("Saved")} footer={<Button onClick={onClose}>{t("Cancel")}</Button>} onSubmit={async (v) => {
-        const body = { ...v, monthlySalary: v.monthlySalary ? Number(v.monthlySalary) : null, isTrainer: v.isTrainer === "on", isActive: staff ? v.isActive === "on" : true };
+        const body = { ...v, jobTitle: jobTitle(v.jobTitle), monthlySalary: v.monthlySalary ? Number(v.monthlySalary) : null, isTrainer: v.isTrainer === "on", isActive: staff ? v.isActive === "on" : true };
         await api(staff ? "PUT" : "POST", staff ? `/staff/${staff.id}` : "/staff", body);
         onSaved();
       }}>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label={t("Full name")}><Input name="name" required minLength={2} maxLength={120} defaultValue={staff?.name} /></Field>
-          <Field label={t("Job title")}><Input name="jobTitle" maxLength={80} defaultValue={staff?.jobTitle ?? ""} /></Field>
+          <Field label={t("Job title")}><Input name="jobTitle" list="gym-jobs" maxLength={80} defaultValue={staff?.jobTitle ? jobName(staff.jobTitle) : ""} /><datalist id="gym-jobs">{gymJobs.map((j) => <option key={j.title} value={t(j.title)} />)}</datalist></Field>
           <Field label={t("Phone")}><Input name="phone" type="tel" maxLength={30} defaultValue={staff?.phone ?? ""} /></Field>
           <Field label={staff?.role ? t("Email (used to sign in)") : t("Email")}><Input name="email" type="email" required={!!staff?.role} defaultValue={staff?.email ?? ""} /></Field>
           {isOwner && <Field label={t("Monthly salary ({currency})", { currency: me.user.currency })}><Input name="monthlySalary" type="number" min={0} step={1} defaultValue={staff?.monthlySalary ?? ""} /></Field>}
           <LocationField value={staff?.locationId} />
+          <Field label={t("Shift starts")} hint={t("Clocking in more than 10 minutes later is marked as late.")}><Input name="shiftStart" type="time" defaultValue={staff?.shiftStart ?? ""} /></Field>
+          <Field label={t("Shift ends")}><Input name="shiftEnd" type="time" defaultValue={staff?.shiftEnd ?? ""} /></Field>
           <Field label={t("Joined on")}><Input name="joinedOn" type="date" defaultValue={staff?.joinedOn ?? ""} /></Field>
           {documents.map(([key, label]) => <Field key={key} label={t("{label} expires on", { label })}><Input name={key} type="date" defaultValue={staff?.[key] ?? ""} /></Field>)}
           <Field label={t("Notes")} className="sm:col-span-2"><Textarea name="notes" maxLength={2000} defaultValue={staff?.notes ?? ""} /></Field>
@@ -97,8 +129,10 @@ function StaffModal({ me, staff, onClose, onSaved }: { me: Me; staff: Staff | nu
 
 function StaffLoginModal({ me, staff, onClose, onSaved }: { me: Me; staff: Staff; onClose: () => void; onSaved: (credentials: Credentials | null) => void }) {
   const [reset, setReset] = useState(!staff.role);
-  const [role, setRole] = useState<string>(staff.role ?? (staff.isTrainer ? "TRAINER" : "RECEPTIONIST"));
   const roles = Object.entries(staffRoles).filter(([key]) => roleRank[key as Role] < roleRank[me.user.role]);
+  const fitting = gymJobs.find((j) => j.title === staff.jobTitle)?.role ?? (staff.isTrainer ? "TRAINER" : "STAFF");
+  // The role that fits the job, as far as this person may give it.
+  const [role, setRole] = useState<string>(staff.role ?? (roles.some(([key]) => key === fitting) ? fitting : "STAFF"));
   if (!staff.email) return <Modal title={t("Create login")} onClose={onClose}><p className="text-sm">{t("{name} needs an email address to sign in. Add it under Edit first.", { name: staff.name })}</p><div className="mt-5 flex justify-end"><Button variant="primary" onClick={onClose}>{t("Done")}</Button></div></Modal>;
   return (
     <Modal title={staff.role ? t("Login and role") : t("Create login")} onClose={onClose}>

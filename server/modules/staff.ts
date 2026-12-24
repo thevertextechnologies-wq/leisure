@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { roleRank } from "../../shared/config.js";
+import { roleRank, staffRoles } from "../../shared/config.js";
 import { hashPassword, passwordSchema } from "../auth/passwords.js";
 import { emailSchema } from "../auth/service.js";
 import type { Session } from "../auth/session.js";
@@ -14,6 +14,8 @@ import { daySchema, toDate, toDay } from "./dates.js";
 const text = (max: number) => z.string().trim().max(max).transform((v) => v || null).nullish();
 const day = z.preprocess((v) => (v === "" ? null : v), daySchema.transform(toDate).nullish());
 
+const shiftTime = z.preprocess((v) => (v === "" ? null : v), z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Enter a valid time").nullish());
+
 export const staffInput = z.object({
   name: z.string().trim().min(2, "Enter a name").max(120),
   jobTitle: text(80),
@@ -22,6 +24,8 @@ export const staffInput = z.object({
   email: z.preprocess((v) => (v === "" ? null : v), emailSchema.nullish()),
   locationId: text(100),
   monthlySalary: z.number().int("Use a whole number").min(0).max(10_000_000).nullish(),
+  shiftStart: shiftTime,
+  shiftEnd: shiftTime,
   joinedOn: day,
   emiratesIdExpiry: day,
   visaExpiry: day,
@@ -51,7 +55,7 @@ export async function assertStaff(session: Session, id: string | null | undefine
   if (id && !(await db.staff.count({ where: { id, companyId: session.companyId } }))) throw new ApiError(400, "Choose someone from your staff");
 }
 
-const roleSchema = z.enum(["MANAGER", "RECEPTIONIST", "TRAINER"]);
+const roleSchema = z.enum(Object.keys(staffRoles) as [keyof typeof staffRoles, ...(keyof typeof staffRoles)[]]);
 export const staffLoginInput = z.object({ role: roleSchema, password: passwordSchema.optional() });
 
 /** The staff member, if the current user may change them: a manager can't change another manager. */

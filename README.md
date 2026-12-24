@@ -10,11 +10,18 @@ each has its own clients, team, places, money and settings. The first one is a g
 | Owner | Everything, in every organization: settings, places, modules, activity log |
 | Manager | The whole organization except its settings; may correct attendance and manage staff |
 | Receptionist | Clients, memberships, payments, check-ins, tickets, team tools |
+| Accountant | Payments, receipts, unpaid balances and reports; not the clients' profiles |
 | Trainer | Their own clients' training, classes, tasks, team messages |
+| Gym staff | Own attendance, tasks, messages and tickets; no clients and no money |
 | Client | Own profile, membership, receipts, training, pictures, class bookings, tickets |
 
 Modules: check-ins, training, classes, payments, task boards, team messages, tickets, announcements,
 attendance with location, staff, reports and the AI assistant. The owner can turn each one off in Settings.
+
+- **Attendance**: the team has shifts and clocks in and out; clients only check in. Both work only within the radius of a
+  location (Settings, 75 m or about 100 steps by default).
+- **Payments** are only recorded, there is no payment gateway. The receipt keeps the client's plan, trainer and training of that day.
+- **App tour** opens at the first sign-in, and again from the profile menu.
 
 ## Run locally
 

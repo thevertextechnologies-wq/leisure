@@ -3,7 +3,7 @@
  * nothing is saved or sent until the user approves it.
  */
 import { z } from "zod";
-import { DESK, MANAGERS, TEAM, type ModuleKey, type Role } from "../../shared/config.js";
+import { COACHES, DESK, MANAGERS, MONEY, REPORTS, TEAM, type ModuleKey, type Role } from "../../shared/config.js";
 import { complete, type Message, type Tool } from "../ai.js";
 import { enforceRateLimit } from "../auth/rate-limit.js";
 import type { Session } from "../auth/session.js";
@@ -78,7 +78,7 @@ const readers: Record<string, Reader> = {
     },
   },
   list_unpaid: {
-    description: "Clients who still owe money, highest first.", roles: DESK, module: "payments", input: nothing,
+    description: "Clients who still owe money, highest first.", roles: MONEY, module: "payments", input: nothing,
     run: async (s, _i, codes) => {
       const { owing } = await listPayments(s);
       return { total: owing.length, sum: amount(s, owing.reduce((n, o) => n + o.balance, 0)), clients: owing.slice(0, 40).map((o) => ({ person: codes.codeOf(o.id), owes: amount(s, o.balance) })) };
@@ -106,7 +106,7 @@ const readers: Record<string, Reader> = {
     },
   },
   list_schedule: {
-    description: "Classes and personal training for 7 days.", roles: TEAM, input: z.object({ from: daySchema.optional().describe("First day, YYYY-MM-DD; today if left out") }),
+    description: "Classes and personal training for 7 days.", roles: COACHES, input: z.object({ from: daySchema.optional().describe("First day, YYYY-MM-DD; today if left out") }),
     run: async (s, { from }, codes) => ({
       classes: s.modules.includes("classes") ? (await listClasses(s, from ?? null)).classes.filter((c) => !c.cancelledAt).slice(0, 40).map((c) => ({ name: c.name, day: c.day, time: time(s, c.startsAt), booked: c.clients.length, places: c.capacity, trainer: codes.codeOf(c.trainer?.id) })) : [],
       training: s.modules.includes("training") ? (await listTraining(s, from ?? null)).sessions.slice(0, 40).map((t) => ({ title: t.title, day: t.day, time: time(s, t.startsAt), client: codes.codeOf(t.client.id), trainer: codes.codeOf(t.trainer?.id), status: t.status })) : [],
@@ -117,7 +117,7 @@ const readers: Record<string, Reader> = {
     run: async (s) => (await listAttendance(s, null)).totals.map((t) => ({ person: t.person, days: t.days, hours: Math.round(t.minutes / 6) / 10 })),
   },
   get_reports: {
-    description: "Income and new clients for 6 months, payment methods and busy hours.", roles: MANAGERS, module: "reports", input: nothing,
+    description: "Income and new clients for 6 months, payment methods and busy hours.", roles: REPORTS, module: "reports", input: nothing,
     run: async (s) => {
       const r = await getReports(s);
       return { ...r, months: r.months.map((m) => ({ month: m.month, income: amount(s, m.amount), newClients: m.joined })), methods: r.methods.map((m) => ({ method: m.method, thisMonth: amount(s, m.amount) })) };
@@ -174,7 +174,7 @@ const actions: Record<string, Action> = {
     },
   },
   schedule_training: {
-    description: "Propose a personal training session.", roles: TEAM, module: "training",
+    description: "Propose a personal training session.", roles: COACHES, module: "training",
     input: z.object({ client: person, trainer: person.optional(), title: z.string().min(2).max(120), day: daySchema, time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).describe("HH:MM, 24 hours"), durationMinutes: z.number().int().min(10).max(480).default(60) }),
     prepare: async (s, { client, trainer, ...rest }, codes) => {
       const data = trainingInput.parse({ ...rest, clientId: codes.find(client, "clientId"), trainerId: trainer && codes.find(trainer, "staffId") });

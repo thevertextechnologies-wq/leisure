@@ -5,7 +5,7 @@ import { ApiError } from "../errors.js";
 import { audit } from "./audit.js";
 import { membershipOf } from "./clients.js";
 import { assertLocation, positionInput, requireAtLocation } from "./locations.js";
-import { addDays, daySchema, todayIn, zonedTime } from "./dates.js";
+import { addDays, dayIn, daySchema, monthRange, todayIn, zonedTime } from "./dates.js";
 
 const REPEAT_MINUTES = 10;
 
@@ -19,6 +19,31 @@ export async function listCheckIns(session: Session, dayParam: string | null) {
     orderBy: { checkedInAt: "desc" },
   });
   return { day, visits: rows.map((r) => ({ id: r.id, at: r.checkedInAt, location: r.location?.name ?? null, client: r.client })) };
+}
+
+const LATEST_VISITS = 200;
+
+/** One month: how often every client came, and the latest visits of everyone or of one client. */
+export async function listVisitMonth(session: Session, monthParam: string | null, clientId: string | null) {
+  const { companyId } = session;
+  const { month, gte, lt } = monthRange(monthParam, session.timezone);
+  const checkedInAt = { gte, lt };
+  const [groups, clients, visits] = await Promise.all([
+    db.checkIn.groupBy({ by: ["clientId"], where: { companyId, checkedInAt }, _count: true, _max: { checkedInAt: true } }),
+    db.client.findMany({ where: { companyId, OR: [{ status: "ACTIVE" }, { checkIns: { some: { checkedInAt } } }] }, select: { id: true, name: true, photoUrl: true } }),
+    db.checkIn.findMany({
+      where: { companyId, checkedInAt, ...(clientId ? { clientId } : {}) },
+      select: { id: true, checkedInAt: true, client: { select: { name: true, photoUrl: true } }, location: { select: { name: true } } },
+      orderBy: { checkedInAt: "desc" }, take: LATEST_VISITS,
+    }),
+  ]);
+  const byClient = new Map(groups.map((g) => [g.clientId, g]));
+  return {
+    month,
+    // Most visits first; those who never came are at the end, so the desk can call them.
+    clients: clients.map((c) => ({ ...c, visits: byClient.get(c.id)?._count ?? 0, last: byClient.get(c.id)?._max.checkedInAt ?? null })).sort((a, b) => b.visits - a.visits || a.name.localeCompare(b.name)),
+    visits: visits.map((v) => ({ id: v.id, at: v.checkedInAt, day: dayIn(v.checkedInAt, session.timezone), name: v.client.name, photoUrl: v.client.photoUrl, location: v.location?.name ?? null })),
+  };
 }
 
 export async function checkIn(session: Session, input: z.infer<typeof checkInInput>) {

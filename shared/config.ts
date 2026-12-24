@@ -1,16 +1,40 @@
 /** Settings shared by the server and the portal. */
-export type Role = "OWNER" | "MANAGER" | "RECEPTIONIST" | "TRAINER" | "CLIENT";
-export const roleRank: Record<Role, number> = { CLIENT: 0, TRAINER: 1, RECEPTIONIST: 2, MANAGER: 3, OWNER: 4 };
-export const roleLabels: Record<Role, string> = { OWNER: "Owner", MANAGER: "Manager", RECEPTIONIST: "Receptionist", TRAINER: "Trainer", CLIENT: "Client" };
+export type Role = "OWNER" | "MANAGER" | "RECEPTIONIST" | "ACCOUNTANT" | "TRAINER" | "STAFF" | "CLIENT";
+/** A person can only create or change logins below their own rank. */
+export const roleRank: Record<Role, number> = { CLIENT: 0, STAFF: 1, TRAINER: 1, ACCOUNTANT: 2, RECEPTIONIST: 2, MANAGER: 3, OWNER: 4 };
+export const roleLabels: Record<Role, string> = { OWNER: "Owner", MANAGER: "Manager", RECEPTIONIST: "Receptionist", ACCOUNTANT: "Accountant", TRAINER: "Trainer", STAFF: "Gym staff", CLIENT: "Client" };
 /** Who may use what: the server's routes and the portal's menu both use these groups. */
 export const MANAGERS: Role[] = ["OWNER", "MANAGER"];
 export const DESK: Role[] = [...MANAGERS, "RECEPTIONIST"];
-export const TEAM: Role[] = [...DESK, "TRAINER"];
+/** Records payments and sees who owes money. */
+export const MONEY: Role[] = [...DESK, "ACCOUNTANT"];
+export const REPORTS: Role[] = [...MANAGERS, "ACCOUNTANT"];
+/** Works with the timetable and personal training. */
+export const COACHES: Role[] = [...DESK, "TRAINER"];
+/** Everyone who works here. */
+export const TEAM: Role[] = [...DESK, "ACCOUNTANT", "TRAINER", "STAFF"];
 export const staffRoles = {
   MANAGER: "Everything in this organization, except settings and salaries",
   RECEPTIONIST: "Clients, check-ins, payments, training and tickets",
+  ACCOUNTANT: "Payments, receipts, unpaid balances and reports",
   TRAINER: "Their own clients, sessions, classes and attendance",
+  STAFF: "Their own attendance, tasks, messages and tickets. No clients and no money",
 } as const;
+/** Usual jobs in a gym, with the role that fits. Any other job title can be typed. */
+export const gymJobs: { title: string; role: keyof typeof staffRoles }[] = [
+  { title: "Gym manager", role: "MANAGER" },
+  { title: "Front desk", role: "RECEPTIONIST" },
+  { title: "Membership sales", role: "RECEPTIONIST" },
+  { title: "Accountant", role: "ACCOUNTANT" },
+  { title: "Personal trainer", role: "TRAINER" },
+  { title: "Class instructor", role: "TRAINER" },
+  { title: "Nutritionist", role: "TRAINER" },
+  { title: "Cleaner", role: "STAFF" },
+  { title: "Maintenance technician", role: "STAFF" },
+  { title: "Security guard", role: "STAFF" },
+  { title: "Lifeguard", role: "STAFF" },
+  { title: "Locker room attendant", role: "STAFF" },
+];
 
 export const moduleList = [
   { key: "payments", label: "Payments", description: "Record payments, print receipts and see who owes money." },

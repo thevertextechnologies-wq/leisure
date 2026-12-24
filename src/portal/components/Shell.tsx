@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Activity, BarChart3, Building2, CalendarDays, ChevronDown, Clock, CreditCard, Dumbbell, IdCard, KanbanSquare, LayoutDashboard, Languages, LogOut, MapPin, Megaphone, Menu, MessagesSquare, Plus, ScanLine, Settings, Sparkles, Tags, TicketCheck, UserCog, Users } from "lucide-react";
-import { countries, DESK, MANAGERS, roleLabels, TEAM, type ModuleKey, type Role } from "../../../shared/config";
+import { Activity, BarChart3, Building2, CalendarDays, ChevronDown, Clock, Compass, CreditCard, Dumbbell, IdCard, KanbanSquare, LayoutDashboard, Languages, LogOut, MapPin, Megaphone, Menu, MessagesSquare, Plus, ScanLine, Settings, Sparkles, Tags, TicketCheck, UserCog, Users } from "lucide-react";
+import { COACHES, countries, DESK, MANAGERS, MONEY, REPORTS, roleLabels, TEAM, type ModuleKey, type Role } from "../../../shared/config";
 import { api, errorText, prefetch, useApi, usePolling } from "../api";
 import { currentPosition } from "../geo";
 import { language, type Language, languages, setLanguage, t } from "../i18n";
 import { Link, usePath } from "../router";
 import type { Me } from "../types";
 import { Assistant } from "./assistant";
+import { Tour, tourSeen } from "./tour";
 import { Avatar, Button, cn, Field, Form, Input, Modal, Select, thumbnail, toast, Toasts } from "./ui";
 
 type NavItem = { href: string; label: string; icon: typeof Users; roles: Role[]; module?: ModuleKey };
@@ -20,10 +21,10 @@ const navigation: { title: string; items: NavItem[] }[] = [
   { title: t("Clients"), items: [
     { href: "/clients", label: t("Clients"), icon: Users, roles: DESK },
     { href: "/checkins", label: t("Check-ins"), icon: ScanLine, roles: DESK, module: "checkins" },
-    { href: "/training", label: t("Training"), icon: Dumbbell, roles: TEAM, module: "training" },
-    { href: "/classes", label: t("Classes"), icon: CalendarDays, roles: EVERYONE, module: "classes" },
+    { href: "/training", label: t("Training"), icon: Dumbbell, roles: COACHES, module: "training" },
+    { href: "/classes", label: t("Classes"), icon: CalendarDays, roles: [...COACHES, "CLIENT"], module: "classes" },
     { href: "/plans", label: t("Membership plans"), icon: Tags, roles: DESK },
-    { href: "/payments", label: t("Payments"), icon: CreditCard, roles: DESK, module: "payments" },
+    { href: "/payments", label: t("Payments"), icon: CreditCard, roles: MONEY, module: "payments" },
   ] },
   { title: t("Team"), items: [
     { href: "/boards", label: t("Task boards"), icon: KanbanSquare, roles: TEAM, module: "tasks" },
@@ -34,7 +35,7 @@ const navigation: { title: string; items: NavItem[] }[] = [
     { href: "/staff", label: t("Staff"), icon: UserCog, roles: MANAGERS, module: "staff" },
   ] },
   { title: t("Manage"), items: [
-    { href: "/reports", label: t("Reports"), icon: BarChart3, roles: MANAGERS, module: "reports" },
+    { href: "/reports", label: t("Reports"), icon: BarChart3, roles: REPORTS, module: "reports" },
     { href: "/activity", label: t("Activity log"), icon: Activity, roles: ["OWNER"] },
     { href: "/settings", label: t("Settings"), icon: Settings, roles: EVERYONE },
   ] },
@@ -63,6 +64,13 @@ export function Shell({ me, children }: { me: Me; children: ReactNode }) {
   const path = usePath();
   const [menu, setMenu] = useState(false);
   const [assistant, setAssistant] = useState(false);
+  const [tour, setTour] = useState(false);
+  // The first time on this device, once the first screen is there.
+  useEffect(() => {
+    if (tourSeen(me)) return;
+    const timer = setTimeout(() => setTour(true), 1200);
+    return () => clearTimeout(timer);
+  }, [me]);
   const isTeam = me.user.role !== "CLIENT";
   const groups = navigation
     .map((group) => ({ ...group, title: isTeam ? group.title : "", items: group.items.filter((item) => canOpen(me, item.href)) }))
@@ -89,11 +97,12 @@ export function Shell({ me, children }: { me: Me; children: ReactNode }) {
           <div className="min-w-0 flex-1"><span className="block truncate px-1 text-sm font-semibold lg:hidden">{me.user.companyName}</span><OrganizationTabs me={me} className="max-lg:hidden" /></div>
           {isTeam ? me.user.modules.includes("attendance") && <ClockButton /> : me.user.modules.includes("checkins") && <CheckInButton />}
           {isTeam && me.assistant && me.user.modules.includes("assistant") && <Button variant="dark" aria-expanded={assistant} onClick={() => setAssistant(!assistant)} aria-label={t("AI assistant")} className="max-sm:size-10 max-sm:p-0!"><Sparkles size={16} className="text-gold" /><span className="max-sm:hidden">{t("Ask AI")}</span></Button>}
-          <ProfileMenu me={me} />
+          <ProfileMenu me={me} onTour={() => { setMenu(false); setAssistant(false); setTour(true); }} />
         </div>
         <OrganizationTabs me={me} className="mt-2 lg:hidden" />
       </header>
       {assistant && <Assistant me={me} onClose={() => setAssistant(false)} />}
+      {tour && <Tour me={me} onClose={() => setTour(false)} />}
       <main className="mx-auto max-w-7xl px-3 pb-10 pt-6 sm:px-5 lg:px-6">{children}</main>
     </div>
   );
@@ -226,7 +235,7 @@ function CheckInButton() {
   );
 }
 
-function ProfileMenu({ me }: { me: Me }) {
+function ProfileMenu({ me, onTour }: { me: Me; onTour: () => void }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -244,6 +253,7 @@ function ProfileMenu({ me }: { me: Me }) {
         <div className="absolute end-0 top-full mt-3 w-64 animate-pop rounded-3xl bg-silk p-2 shadow-2xl ring-1 ring-navy/10">
           <div className="flex items-center gap-3 p-3"><Avatar name={me.user.name} url={me.user.photoUrl} /><span className="min-w-0 text-sm"><span className="block truncate font-semibold">{me.user.name}</span><span className="block truncate text-muted"><bdi>{me.user.email}</bdi></span></span></div>
           <Link href="/settings" onClick={() => setOpen(false)} className="flex min-h-11 items-center gap-3 rounded-2xl px-3 text-sm font-medium hover:bg-gold-soft"><Settings size={17} /> {t("Settings and picture")}</Link>
+          <button type="button" onClick={() => { setOpen(false); onTour(); }} className="flex min-h-11 w-full items-center gap-3 rounded-2xl px-3 text-sm font-medium hover:bg-gold-soft"><Compass size={17} /> {t("App tour")}</button>
           <label className="flex min-h-11 items-center gap-3 rounded-2xl px-3 text-sm font-medium hover:bg-gold-soft"><Languages size={17} /><span className="sr-only">{t("Language")}</span><LanguageSelect className="flex-1" /></label>
           <button type="button" onClick={() => api("POST", "/auth/logout").finally(openHome)} className="flex min-h-11 w-full items-center gap-3 rounded-2xl px-3 text-sm font-medium text-red-700 hover:bg-red-50"><LogOut size={17} /> {t("Log out")}</button>
         </div>

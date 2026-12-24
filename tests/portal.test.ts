@@ -28,6 +28,7 @@ function usedTexts() {
   }
   for (const m of config.moduleList) [m.label, m.description].forEach((x) => texts.add(x));
   for (const group of [config.roleLabels, config.staffRoles, config.paymentMethods, config.priorities]) Object.values(group).forEach((x) => texts.add(x));
+  config.gymJobs.forEach((j) => texts.add(j.title));
   config.ticketCategories.forEach((x) => texts.add(x));
   Object.values(config.countries).forEach((c) => texts.add(c.label));
   return texts;

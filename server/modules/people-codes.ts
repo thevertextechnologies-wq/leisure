@@ -1,6 +1,6 @@
 /** Names never leave for the AI service: each person gets a code, which only this server can turn back into a name. */
 import { createHmac } from "node:crypto";
-import { DESK, TEAM } from "../../shared/config.js";
+import { MONEY, TEAM } from "../../shared/config.js";
 import type { Session } from "../auth/session.js";
 import { db } from "../db.js";
 import { ApiError } from "../errors.js";
@@ -17,13 +17,13 @@ const DATE_OR_NUMBER = /\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?Z?
 
 export async function peopleCodes(session: Session) {
   const { companyId, userId } = session;
-  const isDesk = DESK.includes(session.role);
+  const seesClients = MONEY.includes(session.role);
   const [clients, staff, team, own] = await Promise.all([
     db.client.findMany({ where: { companyId }, select: { id: true, name: true }, orderBy: { id: "asc" } }),
     db.staff.findMany({ where: { companyId }, select: { id: true, name: true, userId: true }, orderBy: { id: "asc" } }),
     db.organizationMember.findMany({ where: { companyId, role: { in: TEAM } }, select: { user: { select: { id: true, name: true } } }, orderBy: { id: "asc" } }),
-    // A trainer only learns the names they also meet on their own screens.
-    isDesk ? null : db.client.findMany({
+    // Trainers and other staff only learn the names they also meet on their own screens.
+    seesClients ? null : db.client.findMany({
       where: { companyId, OR: [{ trainer: { userId } }, { bookings: { some: { class: { trainer: { userId } } } } }, { tickets: { some: { OR: [{ assigneeId: userId }, { openedById: userId }] } } }] },
       select: { id: true },
     }),

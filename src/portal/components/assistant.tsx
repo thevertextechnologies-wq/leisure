@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { CalendarPlus, Check, KanbanSquare, Loader2, Megaphone, MessagesSquare, RefreshCw, Send, Sparkles, Square, TicketCheck, X } from "lucide-react";
 import { api, errorText } from "../api";
 import { language, t } from "../i18n";
+import { DESK, MONEY } from "../../../shared/config";
 import type { Me } from "../types";
 import { Alert, Button, Card, clock, cn, IconBox, toast } from "./ui";
 
@@ -51,7 +52,7 @@ export function Assistant({ me, onClose }: { me: Me; onClose: () => void }) {
   const end = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   const { role, modules } = me.user;
-  const isDesk = role !== "TRAINER";
+  const isDesk = DESK.includes(role);
 
   // `void`: newer browsers return a promise here, which React would take for a cleanup function.
   useEffect(() => void end.current?.scrollIntoView({ block: "end" }), [entries, busy, error]);
@@ -64,8 +65,8 @@ export function Assistant({ me, onClose }: { me: Me; onClose: () => void }) {
     { label: t("Morning check"), ask: "Do the morning check: look at today's overview, waiting tickets, overdue tasks and the schedule. Tell me what matters most today, in order, and propose tasks for things nobody is working on yet.", show: true },
     { label: t("Renewals"), ask: "Find the memberships that are ending soon or have recently expired. Check what each of them still owes, then propose follow-up tasks for the front desk with a due date.", show: isDesk },
     { label: t("Answer tickets"), ask: "Read every ticket where a client is waiting for a reply and propose a friendly, correct reply for each. Don't promise anything you can't see in the records.", show: modules.includes("tickets") },
-    { label: t("Unpaid balances"), ask: "Who still owes us money? List them, highest first, and propose one task to call them.", show: isDesk && modules.includes("payments") },
-    { label: t("Plan my week"), ask: "Look at the schedule for the next 7 days and my open tasks. Suggest a clear plan for the week.", show: !isDesk },
+    { label: t("Unpaid balances"), ask: "Who still owes us money? List them, highest first, and propose one task to call them.", show: MONEY.includes(role) && modules.includes("payments") },
+    { label: t("Plan my week"), ask: "Look at the schedule for the next 7 days and my open tasks. Suggest a clear plan for the week.", show: role === "TRAINER" },
   ].filter((f) => f.show);
 
   const add = (...next: Entry[]) => setEntries((old) => [...old, ...next]);

@@ -4,7 +4,7 @@ import { changePassword, changePasswordInput, listDevices, login, loginInput, ow
 import { clearedCookie, deviceName, type Session } from "./auth/session.js";
 import * as twoStep from "./auth/two-step.js";
 import { db } from "./db.js";
-import { DESK, MANAGERS, TEAM, type ModuleKey, type Role } from "../shared/config.js";
+import { COACHES, DESK, MANAGERS, MONEY, REPORTS, TEAM, type ModuleKey, type Role } from "../shared/config.js";
 import { listActivity } from "./modules/activity.js";
 import * as attendance from "./modules/attendance.js";
 import { getBadges, getDashboard } from "./modules/dashboard.js";
@@ -52,7 +52,7 @@ function fileName(req: Request) {
 }
 const OWNER: Role[] = ["OWNER"];
 const CLIENT: Role[] = ["CLIENT"];
-const DESK_OR_CLIENT: Role[] = [...DESK, "CLIENT"];
+const MONEY_OR_CLIENT: Role[] = [...MONEY, "CLIENT"];
 const FIFTEEN_MINUTES = 15 * 60 * 1000;
 
 export const routes: Route[] = [
@@ -162,13 +162,14 @@ export const routes: Route[] = [
   { method: "DELETE", pattern: "/plans/:id", access: MANAGERS, handle: ({ session, params }) => plans.deletePlan(session, params.id) },
 
   // Payments
-  { method: "GET", pattern: "/payments", module: "payments", access: DESK, handle: ({ session }) => payments.listPayments(session) },
-  { method: "POST", pattern: "/payments", module: "payments", access: DESK, handle: async ({ session, body }) => payments.createPayment(session, payments.paymentInput.parse(await body())) },
+  { method: "GET", pattern: "/payments", module: "payments", access: MONEY, handle: ({ session }) => payments.listPayments(session) },
+  { method: "POST", pattern: "/payments", module: "payments", access: MONEY, handle: async ({ session, body }) => payments.createPayment(session, payments.paymentInput.parse(await body())) },
   { method: "DELETE", pattern: "/payments/:id", module: "payments", access: MANAGERS, handle: ({ session, params }) => payments.voidPayment(session, params.id) },
-  { method: "GET", pattern: "/payments/:id/receipt", module: "payments", access: DESK_OR_CLIENT, handle: ({ session, params }) => payments.getReceipt(session, params.id) },
+  { method: "GET", pattern: "/payments/:id/receipt", module: "payments", access: MONEY_OR_CLIENT, handle: ({ session, params }) => payments.getReceipt(session, params.id) },
 
   // Check-ins
   { method: "GET", pattern: "/checkins", module: "checkins", access: DESK, handle: ({ req, session }) => checkins.listCheckIns(session, query(req, "day")) },
+  { method: "GET", pattern: "/checkins/month", module: "checkins", access: DESK, handle: ({ req, session }) => checkins.listVisitMonth(session, query(req, "month"), query(req, "client")) },
   { method: "POST", pattern: "/checkins", module: "checkins", access: DESK, handle: async ({ session, body }) => checkins.checkIn(session, checkins.checkInInput.parse(await body())) },
   { method: "DELETE", pattern: "/checkins/:id", module: "checkins", access: DESK, handle: ({ session, params }) => checkins.deleteCheckIn(session, params.id) },
   { method: "POST", pattern: "/my/checkin", module: "checkins", access: CLIENT, handle: async ({ session, body }) => checkins.checkInSelf(session, locations.positionInput.parse(await body())) },
@@ -182,7 +183,7 @@ export const routes: Route[] = [
   { method: "DELETE", pattern: "/attendance/:id", module: "attendance", access: MANAGERS, handle: ({ session, params }) => attendance.deleteAttendance(session, params.id) },
 
   // Classes
-  { method: "GET", pattern: "/classes", module: "classes", access: TEAM, handle: ({ req, session }) => classes.listClasses(session, query(req, "from")) },
+  { method: "GET", pattern: "/classes", module: "classes", access: COACHES, handle: ({ req, session }) => classes.listClasses(session, query(req, "from")) },
   { method: "POST", pattern: "/classes", module: "classes", access: MANAGERS, handle: async ({ session, body }) => classes.createClasses(session, classes.classInput.parse(await body())) },
   { method: "DELETE", pattern: "/classes/:id", module: "classes", access: MANAGERS, handle: ({ session, params }) => classes.cancelClass(session, params.id) },
   { method: "GET", pattern: "/my/classes", module: "classes", access: CLIENT, handle: ({ session }) => classes.listOwnClasses(session) },
@@ -238,14 +239,14 @@ export const routes: Route[] = [
   { method: "POST", pattern: "/chat/:id/files", module: "chat", access: TEAM, handle: async ({ req, session, params, file }) => chat.sendFile(session, params.id, { name: fileName(req), bytes: await file() }) },
 
   // Personal training: a trainer reaches only the clients assigned to them
-  { method: "GET", pattern: "/training", module: "training", access: TEAM, handle: ({ req, session }) => training.listTraining(session, query(req, "from")) },
-  { method: "POST", pattern: "/training", module: "training", access: TEAM, handle: async ({ session, body }) => training.saveTraining(session, null, training.trainingInput.parse(await body())) },
-  { method: "PUT", pattern: "/training/:id", module: "training", access: TEAM, handle: async ({ session, params, body }) => training.saveTraining(session, params.id, training.trainingInput.parse(await body())) },
-  { method: "DELETE", pattern: "/training/:id", module: "training", access: TEAM, handle: ({ session, params }) => training.deleteTraining(session, params.id) },
-  { method: "PUT", pattern: "/clients/:id/training-plan", module: "training", access: TEAM, handle: async ({ session, params, body }) => training.savePlan(session, params.id, training.trainingPlanInput.parse(await body())) },
+  { method: "GET", pattern: "/training", module: "training", access: COACHES, handle: ({ req, session }) => training.listTraining(session, query(req, "from")) },
+  { method: "POST", pattern: "/training", module: "training", access: COACHES, handle: async ({ session, body }) => training.saveTraining(session, null, training.trainingInput.parse(await body())) },
+  { method: "PUT", pattern: "/training/:id", module: "training", access: COACHES, handle: async ({ session, params, body }) => training.saveTraining(session, params.id, training.trainingInput.parse(await body())) },
+  { method: "DELETE", pattern: "/training/:id", module: "training", access: COACHES, handle: ({ session, params }) => training.deleteTraining(session, params.id) },
+  { method: "PUT", pattern: "/clients/:id/training-plan", module: "training", access: COACHES, handle: async ({ session, params, body }) => training.savePlan(session, params.id, training.trainingPlanInput.parse(await body())) },
 
   // Reports
-  { method: "GET", pattern: "/reports", module: "reports", access: MANAGERS, handle: ({ session }) => getReports(session) },
+  { method: "GET", pattern: "/reports", module: "reports", access: REPORTS, handle: ({ session }) => getReports(session) },
 
   // AI assistant
   { method: "POST", pattern: "/assistant/step", module: "assistant", access: TEAM, handle: async ({ session, body }) => assistant.assistantStep(session, assistant.stepInput.parse(await body())) },

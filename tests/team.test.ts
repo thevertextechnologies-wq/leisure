@@ -123,6 +123,84 @@ test("training: a trainer reaches only their own clients", async () => {
   assert.equal(await status("DELETE", `/training/${list.sessions[0].id}`, as("Usman")), 404);
 });
 
+test("the radius of 100 steps is kept, and vague positions are refused", async () => {
+  await db.attendance.deleteMany();
+  await db.location.updateMany({ data: { radiusM: 75 } });
+  // One degree of latitude is about 111 km.
+  const at = (metres: number, accuracy: number) => ({ ...here, latitude: here.latitude + metres / 111_195, accuracy });
+  const clock = async (metres: number, accuracy: number) => {
+    const res = await status("POST", "/my/attendance/clock-in", as("Rida"), at(metres, accuracy));
+    await db.attendance.deleteMany();
+    return res;
+  };
+  assert.deepEqual([await clock(60, 5), await clock(100, 30), await clock(100, 5), await clock(120, 90), await clock(10, 150)], [200, 200, 403, 403, 400]);
+});
+
+test("accountant and gym staff: own tools, no clients' profiles", async () => {
+  await hire("Adil", "ACCOUNTANT", as("Mona"));
+  await hire("Bilal", "STAFF", as("Mona"));
+  const reach: [string, number, number][] = [
+    ["/payments", 200, 403], ["/reports", 200, 403], ["/clients", 403, 403], [`/clients/${clientId}`, 403, 403], ["/checkins/month", 403, 403], ["/training", 403, 403], ["/classes", 403, 403],
+    ["/attendance", 403, 403], ["/staff", 403, 403], ["/my/attendance", 200, 200], ["/boards", 200, 200], ["/chat", 200, 200], ["/tickets", 200, 200], ["/dashboard", 200, 200],
+  ];
+  for (const [path, accountant, staff] of reach) assert.deepEqual([await status("GET", path, as("Adil")), await status("GET", path, as("Bilal"))], [accountant, staff], path);
+  assert.equal(await status("POST", "/payments", as("Adil"), { clientId, amount: 50, method: "CASH" }), 200);
+  assert.equal(await status("POST", "/payments", as("Bilal"), { clientId, amount: 50, method: "CASH" }), 403);
+  // The receipt shows the client and what they were taking when they paid, also after it changes.
+  const paid = await db.payment.findFirstOrThrow();
+  await db.client.update({ where: { id: clientId }, data: { trainerId: null } });
+  const receipt = await get(`/payments/${paid.id}/receipt`, as("Adil"));
+  assert.deepEqual([receipt.clientName, receipt.taking.plan, receipt.taking.trainer, receipt.taking.training], ["Hina", "Month", "Tariq", ["Leg day"]]);
+  assert.equal((await get(`/payments/${paid.id}/receipt`, client)).clientName, "Hina");
+  await db.client.update({ where: { id: clientId }, data: { trainerId: people.Tariq.staff } });
+  await db.payment.deleteMany(); // a client with payments can not be deleted, which a later test does
+  // A trainer sees their own clients, a manager who looks after whom.
+  assert.deepEqual((await get("/dashboard", as("Tariq"))).myClients.map((c: any) => c.name), ["Hina"]);
+  assert.deepEqual((await get("/dashboard", as("Usman"))).myClients, []);
+  assert.deepEqual((await get("/dashboard")).trainers.find((x: any) => x.name === "Tariq").clients, ["Hina"]);
+  assert.equal((await get("/dashboard", as("Rida"))).trainers, null);
+  const board = await get("/dashboard", as("Bilal"));
+  assert.deepEqual([board.clients, board.income, board.classes, board.training, board.onDuty], [null, null, null, null, null]);
+  assert.ok((await get("/dashboard", as("Adil"))).income);
+  // Same rank or higher can't be handed out by an accountant, and staff can't see each other's hours.
+  assert.equal(await status("POST", `/staff/${people.Bilal.staff}/login`, as("Adil"), { role: "MANAGER" }), 403);
+
+  assert.equal(await status("POST", "/my/attendance/clock-in", as("Bilal"), here), 200);
+  const month = await get("/attendance");
+  assert.deepEqual(month.totals.map((x: any) => [x.person, x.role]), [["Bilal", "STAFF"]]);
+});
+
+test("clients' attendance: visits per month, for everyone or one client", async () => {
+  const month = await get("/checkins/month", as("Rida"));
+  const hina = month.clients.find((c: any) => c.name === "Hina");
+  assert.ok(hina.visits >= 1 && hina.last);
+  assert.equal(month.visits.filter((v: any) => v.name === "Hina").length, hina.visits);
+  assert.equal((await get(`/checkins/month?client=${hina.id}`)).visits.length, hina.visits);
+  assert.equal((await get("/checkins/month?client=someone-else")).visits.length, 0);
+  const past = await get("/checkins/month?month=2020-01");
+  assert.deepEqual([past.month, past.visits.length, past.clients.find((c: any) => c.name === "Hina").visits], ["2020-01", 0, 0]);
+});
+
+test("shifts: a late first clock-in is marked, a return after a break is not", async () => {
+  await db.attendance.deleteMany();
+  const { dayIn, zonedTime } = await import("../server/modules/dates.js");
+  const local = (date: Date) => date.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Dubai" });
+  assert.equal(await status("PUT", `/staff/${people.Rida.staff}`, owner, { name: "Rida", email: "rida@test.local", shiftStart: "25:00" }), 400);
+  assert.equal(await status("PUT", `/staff/${people.Rida.staff}`, owner, { name: "Rida", email: "rida@test.local", shiftStart: "09:00", shiftEnd: "17:00" }), 200);
+  const clock = (kind: string) => status("POST", `/my/attendance/clock-${kind}`, as("Rida"), here);
+  assert.deepEqual([await clock("in"), await clock("out"), await clock("in")], [200, 200, 200]);
+  const rows = await db.attendance.findMany({ orderBy: { clockInAt: "asc" } });
+  assert.deepEqual(rows.map((r) => r.shiftStart), ["09:00", null]);
+  const yesterday = addDays(dayIn(new Date(), "Asia/Dubai"), -1);
+  const lateAt = async (time: string, shiftStart = "09:00", day = yesterday) => {
+    const clockInAt = zonedTime(day, time, "Asia/Dubai");
+    await db.attendance.update({ where: { id: rows[0].id }, data: { shiftStart, clockInAt, clockOutAt: new Date(clockInAt.getTime() + 3_600_000) } });
+    assert.equal(local(clockInAt), time);
+    return (await get("/my/attendance", as("Rida"))).recent.find((r: any) => r.id === rows[0].id).late;
+  };
+  assert.deepEqual([await lateAt("08:50"), await lateAt("09:10"), await lateAt("09:25"), await lateAt("00:20", "23:45"), await lateAt("23:50", "00:00")], [0, 0, 25, 35, 0]);
+});
+
 test("boards: order, assignees, private boards", async () => {
   const id = (await call("POST", "/boards", { cookie: as("Mona"), body: { name: "Floor" } })).data.id;
   const hidden = (await call("POST", "/boards", { cookie: owner, body: { name: "Hiring", managersOnly: true } })).data.id;

@@ -54,7 +54,9 @@ export const positionInput = z.object({
   accuracy: z.number().min(0),
 });
 type Position = z.infer<typeof positionInput>;
-const MAX_ACCURACY_M = 200;
+const MAX_ACCURACY_M = 100;
+/** GPS is rarely exact, so this much is allowed on top of the radius, and no more. */
+const GPS_ALLOWANCE_M = 30;
 
 export function distanceM(a: { latitude: number; longitude: number }, b: { latitude: number; longitude: number }) {
   const rad = Math.PI / 180;
@@ -69,8 +71,7 @@ export async function nearestLocation(session: Session, position: Position) {
   const nearest = (await listLocations(session))
     .map((location) => ({ location, distance: distanceM(position, location) }))
     .sort((a, b) => a.distance - b.distance)[0];
-  // Allow for GPS error, but never by more than 100 metres.
-  return nearest && { ...nearest, inside: nearest.distance <= nearest.location.radiusM + Math.min(position.accuracy, 100) };
+  return nearest && { ...nearest, inside: nearest.distance <= nearest.location.radiusM + Math.min(position.accuracy, GPS_ALLOWANCE_M) };
 }
 
 export async function requireAtLocation(session: Session, position: Position) {
@@ -81,7 +82,7 @@ export async function requireAtLocation(session: Session, position: Position) {
   if (!nearest) throw new ApiError(409, "No location has been set up yet. The owner can add one in Settings.");
   if (!nearest.inside) {
     const away = nearest.distance >= 1000 ? `${(nearest.distance / 1000).toFixed(1)} km` : `${nearest.distance} metres`;
-    throw new ApiError(403, `You are ${away} from ${nearest.location.name}. You need to be there to do this.`, "OUTSIDE_LOCATION");
+    throw new ApiError(403, `You are not at the location. You are ${away} from ${nearest.location.name}. Go there and try again.`, "OUTSIDE_LOCATION");
   }
   return nearest;
 }
