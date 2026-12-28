@@ -361,6 +361,11 @@ test("subscriptions by length: expiry, first payment, credit, renewal, notices",
   const { id, paymentId } = made.data;
   const receipt = (await call("GET", `/payments/${paymentId}/receipt`, { cookie: owner })).data;
   assert.deepEqual([receipt.amount, receipt.clientId, receipt.clientJoinedOn, receipt.taking.before, receipt.taking.plan, receipt.taking.kind, receipt.taking.until, receipt.taking.price, receipt.taking.due, receipt.taking.credit], [10000, id, start, 0, "Monthly", "NEW", addDays(today, 3), 30000, 20000, 0]);
+  // An old receipt without the membership kept with it still names the one that was running.
+  const kept = (await db.payment.findUniqueOrThrow({ where: { id: paymentId } })).taking!;
+  await db.$executeRaw`UPDATE "Payment" SET "taking" = NULL WHERE "id" = ${paymentId}`;
+  assert.deepEqual((await call("GET", `/payments/${paymentId}/receipt`, { cookie: owner })).data.taking, { plan: "Monthly", from: start, until: addDays(today, 3), trainer: null, training: [] });
+  await db.payment.update({ where: { id: paymentId }, data: { taking: kept } });
   const detail = async () => (await call("GET", `/clients/${id}`, { cookie: owner })).data;
   let c = await detail();
   assert.deepEqual([c.kind, c.balance, c.received, c.subscriptions[0].paid, c.subscriptions[0].due, c.next], ["NEW", 20000, 10000, 10000, 20000, { on: addDays(today, 4), amount: 30000 }]);

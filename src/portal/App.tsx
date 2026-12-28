@@ -52,7 +52,7 @@ const ClientsPage = screen(ownerFile, "ClientsPage");
 const PlansPage = screen(ownerFile, "PlansPage");
 const paymentsFile = () => import("./pages/payments");
 const PaymentsPage = screen(paymentsFile, "PaymentsPage");
-const ReceiptPage = screen(paymentsFile, "ReceiptPage");
+const ReceiptPage = screen(() => import("./pages/receipt"), "ReceiptPage");
 const reportsFile = () => import("./pages/reports");
 const ReportsPage = screen(reportsFile, "ReportsPage");
 const staffFile = () => import("./pages/staff");

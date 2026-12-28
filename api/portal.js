@@ -2590,7 +2590,12 @@ async function getReceipt(session, id) {
     include: { client: { select: { name: true, photoUrl: true, phone: true, joinedOn: true } }, company: { select: { name: true, address: true, phone: true, logoUrl: true } } }
   });
   if (!payment) throw new ApiError(404, "Receipt not found");
-  return { ...shape3(payment), trn: payment.trn, clientId: payment.clientId, clientName: payment.client.name, clientPhotoUrl: payment.client.photoUrl, clientPhone: payment.client.phone, clientJoinedOn: toDay(payment.client.joinedOn), taking: payment.taking, organization: payment.company };
+  let taking = payment.taking;
+  if (!taking && payment.description === "Membership") {
+    const [period, other] = await db.subscription.findMany({ where: { clientId: payment.clientId, companyId: session.companyId, startDate: { lte: payment.paidOn }, endDate: { gte: payment.paidOn } }, select: { planName: true, startDate: true, endDate: true }, take: 2 });
+    if (period && !other) taking = { plan: period.planName, from: toDay(period.startDate), until: toDay(period.endDate), trainer: null, training: [] };
+  }
+  return { ...shape3(payment), trn: payment.trn, clientId: payment.clientId, clientName: payment.client.name, clientPhotoUrl: payment.client.photoUrl, clientPhone: payment.client.phone, clientJoinedOn: toDay(payment.client.joinedOn), taking, organization: payment.company };
 }
 
 // server/modules/checkins.ts

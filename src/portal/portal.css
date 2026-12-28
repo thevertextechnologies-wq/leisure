@@ -110,7 +110,10 @@
   dialog[open] { animation: var(--animate-pop); }
   dialog::backdrop { background: rgb(12 15 20 / 0.55); backdrop-filter: blur(3px); }
   @media print {
+    @page { size: A4; margin: 12mm; }
     body { background: white; }
+    .print-color, .print-color * { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+    .print-color { break-inside: avoid; }
     .no-print, aside { display: none !important; }
   }
   @media (prefers-reduced-motion: reduce) {
