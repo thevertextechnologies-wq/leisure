@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { api, errorText, useApi } from "../api";
 import { t } from "../i18n";
 import { DateInput } from "../components/calendar";
@@ -53,8 +53,8 @@ export function ClassesPage({ me }: { me: Me }) {
       } />
       {!data ? <Loading error={error} /> : !data.classes.length ? <Card><Empty>{isTrainer ? t("You have no classes in these 7 days.") : t("No classes in these 7 days.")}</Empty></Card> : (
         <div className="space-y-5">
-          {byDay(data.classes).map(([day, classes]) => (
-            <Card key={day} title={weekday(day)}>
+          {byDay(data.classes).map(([day, classes], i) => (
+            <Card key={day} title={weekday(day)} icon={<CalendarDays size={16} />} tone={i ? "gold" : "dark"}>
               <ul className="divide-y divide-line">
                 {classes.map((c) => (
                   <li key={c.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
@@ -123,8 +123,8 @@ export function MyClassesPage({ me }: { me: Me }) {
       {problem && <div className="mb-4"><Alert>{problem}</Alert></div>}
       {!data ? <Loading error={error} /> : !data.length ? <Card><Empty>{t("No classes are planned yet.")}</Empty></Card> : (
         <div className="space-y-5">
-          {byDay(data).map(([day, classes]) => (
-            <Card key={day} title={weekday(day)}>
+          {byDay(data).map(([day, classes], i) => (
+            <Card key={day} title={weekday(day)} icon={<CalendarDays size={16} />} tone={i ? "gold" : "dark"}>
               <ul className="divide-y divide-line">
                 {classes.map((c) => (
                   <li key={c.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">

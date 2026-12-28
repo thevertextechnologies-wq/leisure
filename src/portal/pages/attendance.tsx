@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { ClipboardList, Clock, ScanLine, Users } from "lucide-react";
 import { DESK, MANAGERS, roleLabels, type Role } from "../../../shared/config";
 import { api, useApi, usePolling } from "../api";
 import { t } from "../i18n";
@@ -58,7 +59,7 @@ function useClockRefresh(reload: () => void) {
 function OwnAttendance({ me }: { me: Me }) {
   const { data, error, reload } = useApi<{ recent: Entry[] }>("/my/attendance");
   useClockRefresh(reload);
-  return <Card title={t("Your latest days")}>{!data ? <Loading error={error} /> : <Entries rows={data.recent} timezone={me.user.timezone} />}</Card>;
+  return <Card title={t("Your latest days")} icon={<Clock size={16} />} tone="dark">{!data ? <Loading error={error} /> : <Entries rows={data.recent} timezone={me.user.timezone} />}</Card>;
 }
 
 const time = (value: string, timeZone: string) => new Date(value).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone });
@@ -71,13 +72,13 @@ function TeamAttendance({ me }: { me: Me }) {
   const [deleting, setDeleting] = useState<Entry | null>(null);
   useClockRefresh(reload);
   return (
-    <div className="grid items-start gap-5 lg:grid-cols-3">
-      <Card title={t("Hours this month")} action={<MonthInput aria-label={t("Month")} value={month} max={today(timezone).slice(0, 7)} onChange={setMonth} className="w-52" />}>
+    <div className="grid gap-5 lg:grid-cols-5">
+      <Card title={t("Hours this month")} icon={<Clock size={16} />} tone="gold" action={<MonthInput aria-label={t("Month")} value={month} max={today(timezone).slice(0, 7)} onChange={setMonth} className="w-44" />} className="lg:col-span-2">
         {!data ? <Loading error={error} /> : !data.totals.length ? <Empty>{t("No attendance in this month.")}</Empty> : (
           <ul className="divide-y divide-line">{data.totals.map((row) => <li key={row.person} className="flex justify-between gap-3 py-2.5 text-sm"><span className="min-w-0"><span className="block truncate font-semibold">{row.person}</span><span className="block text-xs text-muted">{[row.role && t(roleLabels[row.role]), row.late > 0 && t("Late: {n}x", { n: row.late })].filter(Boolean).join(", ")}</span></span><span className="shrink-0 tabular-nums text-muted">{t(row.days === 1 ? "{n} day" : "{n} days", { n: row.days })}, <b className="text-ink">{duration(row.minutes)}</b></span></li>)}</ul>
         )}
       </Card>
-      <Card title={t("Records")} className="lg:col-span-2">{!data ? <Loading error={error} /> : <Entries named rows={data.records} timezone={timezone} onEdit={setEditing} onDelete={setDeleting} />}</Card>
+      <Card title={t("Records")} icon={<ClipboardList size={16} />} tone="dark" className="lg:col-span-3">{!data ? <Loading error={error} /> : <Entries named rows={data.records} timezone={timezone} onEdit={setEditing} onDelete={setDeleting} />}</Card>
       {editing && (
         <Modal title={`${editing.person}, ${day(editing.day)}`} onClose={() => setEditing(null)}>
           <Form done={t("Times corrected")} submitLabel={t("Save times")} footer={<Button onClick={() => setEditing(null)}>{t("Cancel")}</Button>} onSubmit={async (v) => { await api("PUT", `/attendance/${editing.id}`, v); setEditing(null); reload(); }}>
@@ -113,8 +114,8 @@ function ClientAttendance({ me }: { me: Me }) {
   const count = (n: number) => n === 1 ? t("1 visit") : t("{n} visits", { n });
   const q = search.trim().toLowerCase();
   return (
-    <div className="grid items-start gap-5 lg:grid-cols-3">
-      <Card title={t("Visits this month")} action={<MonthInput aria-label={t("Month")} value={month} max={today(timezone).slice(0, 7)} onChange={setMonth} className="w-52" />}>
+    <div className="grid gap-5 lg:grid-cols-5">
+      <Card title={t("Visits this month")} icon={<Users size={16} />} tone="gold" action={<MonthInput aria-label={t("Month")} value={month} max={today(timezone).slice(0, 7)} onChange={setMonth} className="w-44" />} className="lg:col-span-2">
         {!people ? <Loading error={error} /> : !people.length ? <Empty>{t("No clients yet.")}</Empty> : (
           <>
             <Input aria-label={t("Find a client")} type="search" placeholder={t("Find a client")} value={search} onChange={(e) => setSearch(e.target.value)} className="mt-0! mb-2" />
@@ -132,10 +133,10 @@ function ClientAttendance({ me }: { me: Me }) {
           </>
         )}
       </Card>
-      <Card title={chosen ? chosen.name : t("All clients")} className="lg:col-span-2" action={chosen && <TextButton onClick={() => setClient("")}>{t("Show all")}</TextButton>}>
+      <Card title={chosen ? chosen.name : t("All clients")} icon={<ScanLine size={16} />} tone="dark" className="lg:col-span-3" action={chosen && <TextButton onClick={() => setClient("")}>{t("Show all")}</TextButton>}>
         {!data ? <Loading error={error} /> : !data.visits.length ? <Empty>{t("No visits in this month.")}</Empty> : (
           <>
-            <ul className="divide-y divide-line">
+            <ul className="max-h-[35rem] divide-y divide-line overflow-y-auto">
               {data.visits.map((v) => (
                 <li key={v.id} className="flex items-center gap-3 py-2.5 text-sm">
                   <Avatar name={v.name} url={v.photoUrl} size="size-8" />

@@ -42,20 +42,23 @@ const tones = {
   dark: "bg-navy text-silk",
 };
 export type Tone = keyof typeof tones;
-export const IconBox = ({ tone = "gold", className, children }: { tone?: Tone; className?: string; children: ReactNode }) => (
-  <span aria-hidden className={cn("grid size-9 shrink-0 place-items-center rounded-xl", tones[tone], className)}>{children}</span>
+const solid: Record<Tone, string> = { red: "bg-brand text-silk", gold: "bg-gold text-navy", blue: "bg-sky text-silk", green: "bg-leaf-dark text-silk", grey: "bg-navy text-silk", dark: "bg-gold text-navy" };
+/** The colour of a section, for `tone-head` and `tone-tile`. */
+export const toneClass: Record<Tone, string> = { red: "tone-red", gold: "tone-gold", blue: "tone-blue", green: "tone-green", grey: "tone-grey", dark: "tone-dark" };
+export const IconBox = ({ tone = "gold", filled, className, children }: { tone?: Tone; filled?: boolean; className?: string; children: ReactNode }) => (
+  <span aria-hidden className={cn("grid size-9 shrink-0 place-items-center rounded-xl", filled ? solid[tone] : tones[tone], className)}>{children}</span>
 );
 
-export function Card({ title, icon, tone, action, children, className, delay = 0 }: { title?: ReactNode; icon?: ReactNode; tone?: Tone; action?: ReactNode; children: ReactNode; className?: string; delay?: number }) {
+export function Card({ title, icon, tone = "gold", action, children, className, delay = 0 }: { title?: ReactNode; icon?: ReactNode; tone?: Tone; action?: ReactNode; children: ReactNode; className?: string; delay?: number }) {
   return (
-    <section className={cn("glass min-w-0 animate-reveal rounded-3xl p-5", className)} style={delay ? { animationDelay: `${Math.min(delay / 3, 150)}ms` } : undefined}>
+    <section className={cn("glass min-w-0 animate-reveal rounded-3xl p-5", toneClass[tone], className)} style={delay ? { animationDelay: `${Math.min(delay / 3, 150)}ms` } : undefined}>
       {(title || action) && (
-        <header className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <header className={cn("-mx-5 -mt-5 mb-4 flex min-h-14 flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-t-[1.45rem] px-5 py-2", tone === "dark" ? "tone-head-dark" : "tone-head")}>
           <div className="flex min-w-0 items-center gap-2.5">
-            {icon && <IconBox tone={tone} className="size-8">{icon}</IconBox>}
+            {icon && <IconBox filled tone={tone} className="size-8">{icon}</IconBox>}
             <h2 className="min-w-0 break-words font-semibold">{title}</h2>
           </div>
-          {action}
+          {action && <div className="text-ink">{action}</div>}
         </header>
       )}
       {children}
@@ -65,7 +68,7 @@ export function Card({ title, icon, tone, action, children, className, delay = 0
 
 export function PageHeader({ title, subtitle, action }: { title: ReactNode; subtitle?: ReactNode; action?: ReactNode }) {
   return (
-    <header className="mb-6 flex animate-reveal flex-wrap items-center justify-between gap-3">
+    <header data-tour="page" className="mb-6 flex animate-reveal flex-wrap items-center justify-between gap-3">
       <div className="flex min-w-0 items-stretch gap-3">
         <span aria-hidden className="w-1 shrink-0 rounded-full bg-gradient-to-b from-brand to-gold" />
         <div className="min-w-0">
@@ -78,7 +81,7 @@ export function PageHeader({ title, subtitle, action }: { title: ReactNode; subt
   );
 }
 
-const field = "mt-1.5 block min-h-10 w-full rounded-2xl border border-navy/20 bg-silk px-4 py-2 text-sm text-ink outline-none transition placeholder:text-muted/70 focus:border-gold focus:shadow-[0_0_0_4px_rgb(241_169_52/0.25)]";
+const field = "mt-1.5 block min-h-10 w-full rounded-2xl border border-navy/20 bg-silk px-4 py-2 text-base text-ink sm:text-sm outline-none transition placeholder:text-muted/70 focus:border-gold focus:shadow-[0_0_0_4px_rgb(241_169_52/0.25)]";
 export function Field({ label, hint, className, children }: { label: string; hint?: ReactNode; className?: string; children: ReactNode }) {
   return (
     <label className={cn("block text-sm font-medium", className)}>

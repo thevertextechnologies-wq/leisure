@@ -83,7 +83,7 @@ export function Shell({ me, children }: { me: Me; children: ReactNode }) {
       <Toasts />
       {menu && <div className="fixed inset-0 z-30 bg-navy-deep/50 lg:hidden" onClick={() => setMenu(false)} />}
 
-      <aside className={cn("dark-panel fixed inset-y-3 start-3 z-40 flex w-[248px] flex-col rounded-3xl p-4 shadow-[0_24px_60px_-20px_rgb(15_19_26/0.7)] ring-1 ring-white/10 transition-transform duration-300 lg:visible", !menu && "invisible max-lg:-translate-x-[110%] max-lg:rtl:translate-x-[110%]")}>
+      <aside data-tour="menu" className={cn("dark-panel fixed inset-y-3 start-3 z-40 flex w-[248px] flex-col rounded-3xl p-4 shadow-[0_24px_60px_-20px_rgb(15_19_26/0.7)] ring-1 ring-white/10 transition-transform duration-300 lg:visible", !menu && "invisible max-lg:-translate-x-[110%] max-lg:rtl:translate-x-[110%]")}>
         <div className="flex items-center gap-2.5 px-1 pb-4 text-lg font-bold"><img src="/favicon.svg" alt="" className="size-9" /> {t("Leisure CRM")}</div>
         <div className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/5 p-2.5">
           {me.user.logoUrl ? <img src={thumbnail(me.user.logoUrl, "fit")} alt="" className="size-9 rounded-xl bg-silk object-contain" /> : <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-gold/15 text-gold"><Building2 size={17} /></span>}
@@ -94,11 +94,11 @@ export function Shell({ me, children }: { me: Me; children: ReactNode }) {
 
       <header className="no-print sticky top-0 z-20 px-3 pt-3 sm:px-5 lg:px-6">
         <div className="glass flex items-center gap-2 rounded-full p-1.5">
-          <button type="button" onClick={() => setMenu(true)} aria-label={t("Open menu")} className="grid size-10 shrink-0 place-items-center rounded-full hover:bg-gold-soft lg:hidden"><Menu size={20} /></button>
+          <button type="button" data-tour="menu" onClick={() => setMenu(true)} aria-label={t("Open menu")} className="grid size-10 shrink-0 place-items-center rounded-full hover:bg-gold-soft lg:hidden"><Menu size={20} /></button>
           <div className="min-w-0 flex-1"><span className="block truncate px-1 text-sm font-semibold lg:hidden">{me.user.companyName}</span><OrganizationTabs me={me} className="max-lg:hidden" /></div>
           {isTeam ? me.user.modules.includes("attendance") && <ClockButton /> : me.user.modules.includes("checkins") && <CheckInButton />}
-          {isTeam && me.assistant && me.user.modules.includes("assistant") && <Button variant="dark" aria-expanded={assistant} onClick={() => setAssistant(!assistant)} aria-label={t("AI assistant")} className="max-sm:size-10 max-sm:p-0!"><Sparkles size={16} className="text-gold" /><span className="max-sm:hidden">{t("Ask AI")}</span></Button>}
-          <NoticeBell me={me} />
+          {isTeam && me.assistant && me.user.modules.includes("assistant") && <Button data-tour="ai" variant="dark" aria-expanded={assistant} onClick={() => setAssistant(!assistant)} aria-label={t("AI assistant")} className="max-sm:size-10 max-sm:p-0!"><Sparkles size={16} className="text-gold" /><span className="max-sm:hidden">{t("Ask AI")}</span></Button>}
+          <span data-tour="bell"><NoticeBell me={me} /></span>
           <ProfileMenu me={me} onTour={() => { setMenu(false); setAssistant(false); setTour(true); }} />
         </div>
         <OrganizationTabs me={me} className="mt-2 lg:hidden" />
@@ -214,7 +214,7 @@ function ClockButton() {
   }
   const minutes = open ? Math.max(0, Math.floor((now - Date.parse(open.clockInAt)) / 60_000)) : 0;
   return (
-    <Button variant={open ? "dark" : "primary"} disabled={busy} onClick={toggle} title={open?.inLocation ? t("At {inLocation}", { inLocation: open.inLocation }) : undefined}>
+    <Button data-tour="clock" variant={open ? "dark" : "primary"} disabled={busy} onClick={toggle} title={open?.inLocation ? t("At {inLocation}", { inLocation: open.inLocation }) : undefined}>
       {open ? <span aria-hidden className="size-2 animate-pulse rounded-full bg-leaf" /> : <MapPin size={16} />}
       {busy ? t("Locating…") : open ? <>{t("Clock out")}<span className="font-normal tabular-nums text-silk/80 max-sm:hidden">{Math.floor(minutes / 60)}:{String(minutes % 60).padStart(2, "0")}</span></> : t("Clock in")}
     </Button>
@@ -224,7 +224,7 @@ function ClockButton() {
 function CheckInButton() {
   const [busy, setBusy] = useState(false);
   return (
-    <Button variant="primary" disabled={busy} onClick={async () => {
+    <Button data-tour="checkin" variant="primary" disabled={busy} onClick={async () => {
       setBusy(true);
       try {
         const { location } = await api<{ location: string }>("POST", "/my/checkin", await currentPosition());
@@ -247,7 +247,7 @@ function ProfileMenu({ me, onTour }: { me: Me; onTour: () => void }) {
     return () => document.removeEventListener("pointerdown", close);
   }, [open]);
   return (
-    <div ref={box} className="relative" onKeyDown={(e) => e.key === "Escape" && setOpen(false)}>
+    <div ref={box} data-tour="account" className="relative" onKeyDown={(e) => e.key === "Escape" && setOpen(false)}>
       <button type="button" aria-expanded={open} aria-label={t("Your account")} onClick={() => setOpen(!open)} className="flex items-center gap-2 rounded-full p-0.5 pe-2 hover:bg-gold-soft">
         <Avatar name={me.user.name} url={me.user.photoUrl} size="size-9" /><span className="max-w-32 truncate text-sm font-semibold max-md:hidden">{me.user.name}</span><ChevronDown size={15} />
       </button>

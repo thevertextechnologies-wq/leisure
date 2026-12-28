@@ -133,8 +133,8 @@ export function ClientPage({ me, id, onCredentials }: { me: Me; id: string; onCr
         action={<>{canDelete && <Button variant="danger" onClick={() => setOpen("delete")}>{t("Delete")}</Button>}<Button onClick={() => setOpen("edit")}>{t("Edit")}</Button></>}
       />
       <ClientGraphs me={me} client={client} />
-      <div className="grid items-start gap-5 lg:grid-cols-3">
-        <Card title={t("Details")} icon={<UserRound size={16} />} tone="blue" className="lg:col-span-2">
+      <div className="grid gap-5 lg:grid-cols-3">
+        <Card title={t("Details")} icon={<UserRound size={16} />} tone="dark" className="lg:col-span-2">
           {me.uploads ? <div className="mb-5"><ImageUpload label="photo" name={client.name} url={client.photoUrl} path={`/clients/${id}/photo`} onChanged={reload} /></div> : null}
           <dl className="grid gap-4 sm:grid-cols-2">
             {details.map(([label, value]) => (
@@ -145,7 +145,7 @@ export function ClientPage({ me, id, onCredentials }: { me: Me; id: string; onCr
             ))}
           </dl>
         </Card>
-        <div className="space-y-5">
+        <div className="flex flex-col gap-5 [&>*:last-child]:grow">
           <Card title={t("Membership")} icon={<IdCard size={16} />} tone="red" delay={60}>
             <MembershipSummary me={me} membership={client.membership} account={client} />
             {active && ["EXPIRING", "EXPIRED"].includes(client.membership.state) && <div className="mt-4"><RemindButton me={me} name={client.name} phone={client.phone} membership={client.membership} /></div>}
@@ -223,7 +223,7 @@ export function MyMembershipPage({ me }: { me: Me }) {
     <>
       <PageHeader title={<span className="flex items-center gap-3"><Avatar name={data.name} url={data.photoUrl} size="size-14" />{t("Hello, {value}", { value: data.name.split(" ")[0] })}</span>} subtitle={t("{companyName}, client since {joinedOn}", { companyName: me.user.companyName, joinedOn: day(data.joinedOn) })} />
       {endsSoon && <p role="status" className="mb-5 rounded-2xl bg-brand-soft px-5 py-4 text-sm font-medium text-brand-dark">{t(membership.state === "EXPIRED" ? "Your membership ended on {date}. Renew it to continue." : "Your membership ends on {date}. Renew it at the front desk.", { date: day(membership.endDate) })}</p>}
-      <div className="grid items-start gap-5 lg:grid-cols-2">
+      <div className="grid gap-5 lg:grid-cols-2">
         <Card title={t("My membership")} icon={<CalendarCheck size={16} />} tone="red"><MembershipSummary me={me} membership={membership} account={data} /></Card>
         <Card title={t("Contact {companyName}", { companyName: me.user.companyName })} icon={<Phone size={16} />} tone="blue" delay={60}>
           <p className="text-sm">{organization.phone ? <a className="font-medium text-brand hover:underline" href={`tel:${organization.phone}`}><bdi dir="ltr">{organization.phone}</bdi></a> : t("Ask at the front desk to renew or update your details.")}</p>

@@ -6,7 +6,7 @@ import { t } from "../i18n";
 import { Attachments, Composer } from "../components/messages";
 import { FILE_TYPES, FileButton, prepareUpload } from "../components/uploads";
 import { DateInput } from "../components/calendar";
-import { Avatar, Badge, Button, Card, Checkbox, cn, ConfirmModal, dateTime, day, Empty, Field, Form, IconBox, Input, Loading, Modal, PageHeader, PageLoading, PriorityBadge, Select, Textarea, TextButton, toast } from "../components/ui";
+import { Avatar, Badge, Button, Card, Checkbox, cn, ConfirmModal, dateTime, day, Empty, Field, Form, IconBox, Input, Loading, Modal, PageHeader, PageLoading, PriorityBadge, Select, Textarea, TextButton, toast, toneClass } from "../components/ui";
 import { Link, navigate } from "../router";
 import type { Attachment, Me, TeamMember } from "../types";
 
@@ -31,8 +31,8 @@ export function BoardsPage({ me }: { me: Me }) {
         <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {data.map((b, i) => (
             <li key={b.id} className="animate-reveal" style={{ animationDelay: `${Math.min(i * 20, 150)}ms` }}>
-              <Link href={`/boards/${b.id}`} className="glass block rounded-3xl p-5 transition hover:-translate-y-1 hover:border-gold">
-                <span className="flex items-center gap-3"><IconBox tone={(["gold", "blue", "green", "red"] as const)[i % 4]}><KanbanSquare size={18} /></IconBox><span className="min-w-0 flex-1 truncate text-lg font-bold">{b.name}</span>{b.managersOnly && <Lock size={15} aria-label={t("Managers only")} className="text-muted" />}</span>
+              <Link href={`/boards/${b.id}`} className={cn("tone-tile block rounded-3xl p-5 transition hover:-translate-y-1 hover:border-gold", toneClass[(["gold", "blue", "green", "red"] as const)[i % 4]])}>
+                <span className="flex items-center gap-3"><IconBox filled tone={(["gold", "blue", "green", "red"] as const)[i % 4]}><KanbanSquare size={18} /></IconBox><span className="min-w-0 flex-1 truncate text-lg font-bold">{b.name}</span>{b.managersOnly && <Lock size={15} aria-label={t("Managers only")} className="text-muted" />}</span>
                 <span className="mb-2 mt-5 flex justify-between text-sm text-muted"><span>{t("{n} of {n2} done", { n: b.done, n2: b.cards })}</span>{b.overdue > 0 && <span className="font-semibold text-red-700">{t("{n} overdue", { n: b.overdue })}</span>}</span>
                 <Progress done={b.done} of={b.cards} />
               </Link>

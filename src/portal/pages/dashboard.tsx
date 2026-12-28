@@ -6,7 +6,7 @@ import { locale, t, tServer } from "../i18n";
 import { BriefCard } from "../components/assistant";
 import { asParts, chartColors, Columns, DayChart, Donut, Hint, stateColors, type Part } from "../components/charts";
 import { membershipParts, monthLabel } from "../components/client-graphs";
-import { Button, buttonClass, Card, clock, cn, CountUp, Empty, IconBox, PageLoading, planLabel, weekday, type Tone } from "../components/ui";
+import { Button, buttonClass, Card, clock, cn, CountUp, Empty, IconBox, PageLoading, planLabel, weekday, type Tone, toneClass } from "../components/ui";
 import { Link } from "../router";
 import type { ClientRow, Me } from "../types";
 
@@ -32,10 +32,10 @@ type Dashboard = {
 
 function Tile({ label, icon, tone, delay, children, note }: { label: string; icon: ReactNode; tone: Tone; delay: number; children: ReactNode; note?: ReactNode }) {
   return (
-    <div className="glass animate-reveal rounded-3xl p-4 sm:p-5" style={{ animationDelay: `${Math.min(delay / 3, 150)}ms` }}>
-      <div className="flex items-center justify-between gap-2"><span className="text-sm text-muted">{label}</span><IconBox tone={tone}>{icon}</IconBox></div>
+    <div className={cn("animate-reveal rounded-3xl p-4 sm:p-5", tone === "dark" ? "dark-panel border border-navy shadow-[0_20px_44px_-26px_rgb(26_31_41/0.6)]" : `tone-tile ${toneClass[tone]}`)} style={{ animationDelay: `${Math.min(delay / 3, 150)}ms` }}>
+      <div className="flex items-center justify-between gap-2"><span className={cn("text-sm", tone === "dark" ? "text-silk/80" : "text-ink/75")}>{label}</span><IconBox filled tone={tone}>{icon}</IconBox></div>
       <p className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">{children}</p>
-      {note && <p className="mt-1 text-xs text-muted">{note}</p>}
+      {note && <p className={cn("mt-1 text-xs", tone === "dark" ? "text-silk/75" : "text-ink/70")}>{note}</p>}
     </div>
   );
 }
@@ -65,8 +65,8 @@ export function DashboardPage({ me, onAddClient }: { me: Me; onAddClient: () => 
   const cash = (n: number) => (n / 100).toLocaleString("en-US", n >= 10_000_000 ? { notation: "compact" } : { maximumFractionDigits: 2 });
   const wide = (title: string, hint: string, icon: ReactNode, tone: Tone, children: ReactNode, action?: ReactNode) => (last: boolean) => <Card title={title} icon={icon} tone={tone} action={action} className={last ? "lg:col-span-2" : undefined}><Hint>{hint}</Hint>{children}</Card>;
   const pie = (title: string, icon: ReactNode, tone: Tone, parts: Part[], total: string, empty: string, action?: ReactNode, format?: (n: number) => string) => (
-    <section key={title} className="glass flex min-w-40 flex-1 snap-start flex-col rounded-2xl p-2.5 lg:min-w-0 2xl:p-4">
-      <header className="mb-2 flex min-h-24 flex-col items-center gap-1.5 text-center"><IconBox tone={tone} className="size-7">{icon}</IconBox><h2 className="max-w-full break-words text-sm font-semibold leading-tight">{title}</h2></header>
+    <section key={title} className={cn("tone-tile flex min-w-40 flex-1 snap-start flex-col rounded-2xl p-2.5 lg:min-w-0 2xl:p-4", toneClass[tone])}>
+      <header className="mb-2 flex min-h-24 flex-col items-center gap-1.5 text-center"><IconBox filled tone={tone} className="size-7">{icon}</IconBox><h2 className="max-w-full break-words text-sm font-semibold leading-tight">{title}</h2></header>
       <Donut small parts={parts} total={total} empty={empty} format={format} />
       {action && <p className="mt-auto pt-2 text-center text-xs">{action}</p>}
     </section>
@@ -76,8 +76,8 @@ export function DashboardPage({ me, onAddClient }: { me: Me; onAddClient: () => 
   const hours = (visits?.hours ?? []).map((count, h) => ({ label: hourName(h), values: [count], h })).filter(({ h, values }) => values[0] || (h >= 6 && h <= 22));
   const most = Math.max(...alerts.map((a) => a.count), 1);
 
-  const sections = [
-    { title: t("What to do now"), graphs: [
+  const sections: { tour?: string; title: string; graphs: (ReturnType<typeof wide> | false | null | undefined)[] }[] = [
+    { tour: "todo", title: t("What to do now"), graphs: [
       wide(t("Needs attention"), t("Do these first. Press one to open it."), <AlertTriangle size={16} />, "red", !alerts.length ? <Empty>{t("All clear. Nothing needs you right now.")}</Empty> : (
         <div className="space-y-1.5">
           {alerts.map((a) => (
@@ -90,15 +90,15 @@ export function DashboardPage({ me, onAddClient }: { me: Me; onAddClient: () => 
       )),
     ] },
     { title: t("Clients"), graphs: [
-      growth && wide(t("New clients and renewals"), t("Who joined for the first time, and who came back for more."), <TrendingUp size={16} />, "green", <Columns label={t("New clients and renewals")} series={[{ name: t("New clients"), color: chartColors[0] }, { name: t("Renewals"), color: chartColors[1] }]} rows={growth.months.map((m) => ({ label: monthLabel(m.month), title: monthLabel(m.month, "numeric"), values: [m.joined, m.renewed] }))} />),
+      growth && wide(t("New clients and renewals"), t("Who joined for the first time, and who came back for more."), <TrendingUp size={16} />, "dark", <Columns label={t("New clients and renewals")} series={[{ name: t("New clients"), color: chartColors[0] }, { name: t("Renewals"), color: chartColors[1] }]} rows={growth.months.map((m) => ({ label: monthLabel(m.month), title: monthLabel(m.month, "numeric"), values: [m.joined, m.renewed] }))} />),
       clients && wide(t("Memberships ending in the next 7 days"), t("How many end on each day. Call them to renew."), <CalendarX size={16} />, "red", perDay(clients.ending, t("Memberships"), stateColors.soon), <More href="/clients">{t("Clients")}</More>),
     ] },
     { title: t("Visits"), graphs: [
       visits && wide(t("Visits in the last 7 days"), t("How many clients came on each day."), <ScanLine size={16} />, "gold", <DayChart data={visits.trend} />, <More href="/checkins">{t("Check-ins")}</More>),
-      visits && wide(t("Visits today by hour"), t("When the gym is busy today."), <Clock size={16} />, "blue", <Columns label={t("Visits today by hour")} series={[{ name: t("Visits"), color: chartColors[0] }]} rows={hours} />),
+      visits && wide(t("Visits today by hour"), t("When the gym is busy today."), <Clock size={16} />, "dark", <Columns label={t("Visits today by hour")} series={[{ name: t("Visits"), color: chartColors[0] }]} rows={hours} />),
     ] },
     { title: t("Money"), graphs: [
-      growth?.methods && wide(t("Income per month"), t("Money received in each month."), <Wallet size={16} />, "red", <Columns label={t("Income per month")} series={[{ name: t("Income"), color: chartColors[0] }]} format={(n) => `${currency} ${n.toLocaleString("en-US")}`} rows={growth.months.map((m) => ({ label: monthLabel(m.month), title: monthLabel(m.month, "numeric"), values: [m.amount / 100] }))} />, <More href="/payments">{t("Payments")}</More>),
+      growth?.methods && wide(t("Income per month"), t("Money received in each month."), <Wallet size={16} />, "dark", <Columns label={t("Income per month")} series={[{ name: t("Income"), color: chartColors[0] }]} format={(n) => `${currency} ${n.toLocaleString("en-US")}`} rows={growth.months.map((m) => ({ label: monthLabel(m.month), title: monthLabel(m.month, "numeric"), values: [m.amount / 100] }))} />, <More href="/payments">{t("Payments")}</More>),
     ] },
     { title: t("Classes and training"), graphs: [
       classes && wide(isTrainer ? t("Your classes, next 7 days") : t("Places in today's classes"), t("How many places are booked, and how many are still free."), <CalendarDays size={16} />, "blue", !classes.length ? <Empty>{t("No classes planned.")}</Empty>
@@ -106,13 +106,14 @@ export function DashboardPage({ me, onAddClient }: { me: Me; onAddClient: () => 
       sessionDays && wide(t("Training sessions, next 7 days"), t("Personal training planned for each day."), <Dumbbell size={16} />, "gold", perDay(sessionDays, t("Sessions"), chartColors[2]), <More href="/training">{t("Training")}</More>),
       !!trainers?.length && wide(t("Trainers and their clients"), t("How busy each trainer is."), <Dumbbell size={16} />, "gold", <Columns label={t("Trainers and their clients")} series={[{ name: t("Clients"), color: chartColors[0] }, { name: t("Sessions, next 7 days"), color: chartColors[1] }]} rows={trainers.map((x) => ({ label: x.name.split(" ")[0], title: x.name, values: [x.clients, x.sessions] }))} />, <More href="/training">{t("Training")}</More>),
     ] },
-  ].map(({ title, graphs }) => ({ title, graphs: graphs.filter((graph) => !!graph) })).filter((section) => section.graphs.length > 0);
+  ];
+  const shown = sections.map(({ tour, title, graphs }) => ({ tour, title, graphs: graphs.filter((graph) => !!graph) })).filter((section) => section.graphs.length > 0);
   const pies = [
     clients && pie(t("Memberships"), <HeartPulse size={16} />, "green", membershipParts(clients.counts), t("Clients"), t("Add your first client to get started."), <More href="/clients">{t("Clients")}</More>),
     growth?.methods && pie(t("This month by payment method"), <CreditCard size={16} />, "blue", (Object.keys(paymentMethods) as (keyof typeof paymentMethods)[]).map((key, i) => ({ label: t(paymentMethods[key]), value: growth.methods!.find((m) => m.method === key)?.amount ?? 0, color: chartColors[i] })), currency, t("No payments this month."), undefined, cash),
     money && pie(t("Received and still to pay"), <Wallet size={16} />, "red", [{ label: t("Received"), value: money.received, color: stateColors.good }, { label: t("Still to pay"), value: money.due, color: stateColors.bad }], currency, t("No payments yet."), <More href="/payments">{t("Payments")}</More>, cash),
-    visits && pie(t("Visits by location, 7 days"), <MapPin size={16} />, "blue", asParts(visits.places.map((p) => ({ label: p.name === "No location" ? t("No location") : p.name, value: p.count }))), t("Visits"), t("No visits recorded yet.")),
-    clients && pie(t("Running memberships by plan"), <Users size={16} />, "gold", asParts(clients.plans.map((p) => ({ label: planLabel(p.name), value: p.count }))), t("Running"), t("No running memberships.")),
+    visits && pie(t("Visits by location, 7 days"), <MapPin size={16} />, "gold", asParts(visits.places.map((p) => ({ label: p.name === "No location" ? t("No location") : p.name, value: p.count }))), t("Visits"), t("No visits recorded yet.")),
+    clients && pie(t("Running memberships by plan"), <Users size={16} />, "red", asParts(clients.plans.map((p) => ({ label: planLabel(p.name), value: p.count }))), t("Running"), t("No running memberships.")),
     onDuty && staff !== null && pie(t("On duty now"), <MapPin size={16} />, "green", [{ label: t("On duty"), value: onDuty.length, color: stateColors.good }, { label: t("Off duty"), value: Math.max(0, staff - onDuty.length), color: stateColors.none }], t("Team"), t("Nobody is clocked in."), <More href="/attendance">{t("Attendance")}</More>),
     myClients && pie(t("Your clients"), <Users size={16} />, "gold", [{ label: t("Session planned"), value: myClients.planned, color: stateColors.good }, { label: t("No session planned"), value: myClients.total - myClients.planned, color: stateColors.soon }], t("Clients"), t("No clients are assigned to you yet. The front desk does that here."), <More href="/training">{t("Training")}</More>),
     tickets && pie(t("Tickets"), <Ticket size={16} />, "red", [{ label: t("Open"), value: tickets.open, color: stateColors.bad }, { label: t("In progress"), value: tickets.inProgress, color: stateColors.soon }, { label: t("Resolved"), value: tickets.resolved, color: stateColors.good }], t("Tickets"), t("No tickets yet."), <More href="/tickets">{t("Tickets")}</More>),
@@ -131,7 +132,7 @@ export function DashboardPage({ me, onAddClient }: { me: Me; onAddClient: () => 
 
   return (
     <div className="space-y-5">
-      <section className="dark-panel relative animate-reveal overflow-hidden rounded-3xl p-6 sm:p-8">
+      <section data-tour="live" className="dark-panel relative animate-reveal overflow-hidden rounded-3xl p-6 sm:p-8">
         <div aria-hidden className="absolute -right-16 -top-24 size-72 animate-float rounded-full bg-[radial-gradient(circle,rgb(241_169_52/0.42),transparent_65%)]" />
         <div aria-hidden className="absolute -bottom-32 right-40 size-72 animate-float rounded-full bg-[radial-gradient(circle,rgb(218_72_56/0.38),transparent_65%)] [animation-delay:-6s]" />
         <div className="relative flex flex-wrap items-end justify-between gap-5">
@@ -156,7 +157,7 @@ export function DashboardPage({ me, onAddClient }: { me: Me; onAddClient: () => 
 
       {(clients || income) && (
         <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-          {clients && <><Tile label={t("Active clients")} icon={<Users size={18} />} tone="blue" delay={60} note={t("{n} new, {n2} renewed this month", { n: clients.counts.newThisMonth, n2: clients.counts.renewedThisMonth })}><CountUp value={clients.counts.clients} /></Tile>
+          {clients && <><Tile label={t("Active clients")} icon={<Users size={18} />} tone="dark" delay={60} note={t("{n} new, {n2} renewed this month", { n: clients.counts.newThisMonth, n2: clients.counts.renewedThisMonth })}><CountUp value={clients.counts.clients} /></Tile>
           <Tile label={t("Running memberships")} icon={<HeartPulse size={18} />} tone="green" delay={120} note={t("{n} expired", { n: clients.counts.expired })}><CountUp value={clients.counts.running} /></Tile></>}
           {visits && <Tile label={t("Visits today")} icon={<ScanLine size={18} />} tone="gold" delay={180} note={t("{n} in 7 days", { n: visits.trend.reduce((a, d) => a + d.count, 0) })}><CountUp value={visits.today} /></Tile>}
           {income ? <Tile label={t("Income this month")} icon={<Wallet size={18} />} tone="red" delay={240} note={change === null ? t("No income in the same days last month") : t(change >= 0 ? "Up {n}% on the same days last month" : "Down {n}% on the same days last month", { n: Math.abs(change) })}><CountUp value={income.month / 100} format={(n) => `${currency} ${Math.round(n).toLocaleString("en-US")}`} /></Tile>
@@ -165,13 +166,13 @@ export function DashboardPage({ me, onAddClient }: { me: Me; onAddClient: () => 
       )}
 
       {/* All circles in one line; on a phone the line scrolls sideways. */}
-      {pies.length > 0 && <div className="-mx-1 flex snap-x gap-2.5 overflow-x-auto px-1 pb-3 2xl:gap-4">{pies}</div>}
+      {pies.length > 0 && <div data-tour="circles" className="-mx-1 flex snap-x gap-2.5 overflow-x-auto px-1 pb-3 2xl:gap-4">{pies}</div>}
 
       {me.assistant && me.user.modules.includes("assistant") && MANAGERS.includes(me.user.role) && <BriefCard me={me} facts={facts} />}
 
-      {sections.map(({ title, graphs }) => (
-        <section key={title} aria-label={title}>
-          <h2 className="mb-3 mt-8 text-xl font-bold tracking-tight">{title}</h2>
+      {shown.map(({ tour, title, graphs }) => (
+        <section key={title} data-tour={tour} aria-label={title}>
+          <h2 className="mb-3 mt-8 flex items-center gap-2.5 text-xl font-bold tracking-tight"><span aria-hidden className="h-5 w-1.5 rounded-full bg-gradient-to-b from-brand to-gold" />{title}</h2>
           <div className="grid gap-5 lg:grid-cols-2">
             {graphs.map((graph, i) => <Fragment key={i}>{graph(i === graphs.length - 1 && i % 2 === 0)}</Fragment>)}
           </div>

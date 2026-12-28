@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Plus } from "lucide-react";
+import { Plus, UserCog } from "lucide-react";
 import { gymJobs, roleLabels, roleRank, staffRoles, type Role } from "../../../shared/config";
 import { api, useApi } from "../api";
 import { t } from "../i18n";
@@ -40,7 +40,7 @@ const jobTitle = (name: string) => gymJobs.find((j) => t(j.title) === name.trim(
 /** What each role reaches and how many people have it. Choosing one filters the list. */
 function RolesCard({ staff, role, onChange }: { staff: Staff[]; role: string; onChange: (role: string) => void }) {
   return (
-    <Card title={t("Roles")} className="mb-5">
+    <Card title={t("Roles")} icon={<UserCog size={16} />} tone="dark" className="mb-5">
       <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
         {(Object.keys(staffRoles) as (keyof typeof staffRoles)[]).map((key) => (
           <li key={key}>

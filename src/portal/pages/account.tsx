@@ -1,13 +1,14 @@
 import { useState } from "react";
-import { Blocks, Building2, Camera, KeyRound, Languages, MonitorSmartphone, ShieldCheck, UserRound } from "lucide-react";
+import { BarChart3, Blocks, Building2, CalendarDays, Camera, Check, Clock, CreditCard, Dumbbell, KanbanSquare, KeyRound, Languages, MapPin, Megaphone, MessagesSquare, MonitorSmartphone, ScanLine, ShieldCheck, Sparkles, TicketCheck, UserCog, UserRound } from "lucide-react";
 import { renderSVG } from "uqr";
-import { moduleList } from "../../../shared/config";
+import { moduleList, roleLabels, type ModuleKey } from "../../../shared/config";
 import { api, errorText, useApi } from "../api";
-import { t, tServer } from "../i18n";
+import { type Language, language, languages, setLanguage, t, tServer } from "../i18n";
 import { LocationsCard } from "../components/locations";
 import { Backdrop, LanguageSelect, OrganizationFields } from "../components/Shell";
 import { ImageUpload } from "../components/uploads";
-import { Alert, Badge, Button, Card, dateTime, Empty, Field, Form, Input, Loading, Modal, PageHeader, PasswordInput, toast } from "../components/ui";
+import { Alert, Avatar, Badge, Button, Card, cn, dateTime, Empty, Field, Form, IconBox, Input, Loading, Modal, PasswordInput, toast } from "../components/ui";
+import { Link } from "../router";
 import type { Me } from "../types";
 
 const highlights = [t("Clients and memberships"), t("Classes and training"), t("Payments and receipts"), t("Team boards and chat"), t("Attendance by location"), t("Tickets and reports")];
@@ -91,41 +92,103 @@ export function FirstPasswordPage({ me, onDone }: { me: Me; onDone: () => void }
   );
 }
 
-export function SettingsPage({ me, onChanged }: { me: Me; onChanged: () => void }) {
-  const [changes, setChanges] = useState(0);
+type Section = { key: string; label: string; hint: string; icon: typeof MapPin; owner?: boolean };
+const sections: Section[] = [
+  { key: "location", label: t("Office location"), hint: t("Where attendance works"), icon: MapPin, owner: true },
+  { key: "profile", label: t("Your profile"), hint: t("Picture, name and language"), icon: UserRound },
+  { key: "organization", label: t("Organization"), hint: t("Logo, phone and tax number"), icon: Building2, owner: true },
+  { key: "modules", label: t("Modules"), hint: t("Switch parts on or off"), icon: Blocks, owner: true },
+  { key: "security", label: t("Security"), hint: t("Password, two-step and devices"), icon: ShieldCheck },
+];
+
+/** One topic at a time: `section` comes from the address, /settings/security. */
+export function SettingsPage({ me, section, onChanged }: { me: Me; section?: string; onChanged: () => void }) {
+  const isOwner = me.user.role === "OWNER";
+  const shown = sections.filter((s) => isOwner || !s.owner);
+  const current = shown.find((s) => s.key === section) ?? shown[0];
+  const { data: twoStep } = useApi<TwoStep>("/auth/two-step");
   return (
     <>
-      <PageHeader title={t("Settings")} />
-      <div className="grid gap-5 lg:grid-cols-2">
-        {me.uploads && <Card title={t("Your picture")} icon={<Camera size={16} />} className="self-start"><ImageUpload label="photo" name={me.user.name} url={me.user.photoUrl} path="/auth/photo" onChanged={onChanged} /></Card>}
-        {me.user.role === "OWNER" && <LocationsCard />}
-        {me.user.role === "OWNER" && <OrganizationCard me={me} onChanged={onChanged} />}
-        {me.user.role === "OWNER" && <AccountCard me={me} onChanged={onChanged} />}
-        {me.user.role === "OWNER" && <ModulesCard me={me} onChanged={onChanged} />}
-        <Card title={t("Change password")} icon={<KeyRound size={16} />} tone="red" className="self-start">
-          <PasswordForm key={changes} isOwner={me.user.role === "OWNER"} onDone={() => setChanges(changes + 1)} />
-          {changes > 0 && <p role="status" className="mt-3 text-sm text-leaf-dark">{t("Password changed. Other devices were signed out.")}</p>}
-        </Card>
-        <Card title={t("Language")} icon={<Languages size={16} />} tone="blue" className="self-start"><LanguageSelect className="w-full rounded-2xl border border-navy/20 bg-silk px-4 text-sm" /></Card>
-        <TwoStepCard />
-        <DevicesCard me={me} />
+      <section className="dark-panel relative mb-5 animate-reveal overflow-hidden rounded-3xl p-5 sm:p-8">
+        <div aria-hidden className="absolute -right-16 -top-24 size-72 animate-float rounded-full bg-[radial-gradient(circle,rgb(241_169_52/0.42),transparent_65%)]" />
+        <div aria-hidden className="absolute -bottom-32 right-40 size-72 animate-float rounded-full bg-[radial-gradient(circle,rgb(218_72_56/0.38),transparent_65%)] [animation-delay:-6s]" />
+        <div className="relative flex flex-wrap items-center gap-x-5 gap-y-4">
+          <span className="rounded-full bg-gradient-to-br from-gold to-brand p-1"><Avatar name={me.user.name} url={me.user.photoUrl} size="size-16 sm:size-20" /></span>
+          <div className="min-w-0 flex-1 basis-52">
+            <h1 className="break-words text-2xl font-bold tracking-tight sm:text-3xl">{me.user.name}</h1>
+            <p className="truncate text-sm text-silk/75"><bdi>{me.user.email}</bdi></p>
+            <p className="mt-2 flex flex-wrap gap-2 text-xs font-semibold"><span className="rounded-full bg-gold px-3 py-1 text-navy-deep">{t(roleLabels[me.user.role])}</span><span className="rounded-full bg-white/10 px-3 py-1">{me.user.companyName}</span></p>
+          </div>
+          {twoStep && (
+            <Link href="/settings/security" className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-sm transition hover:bg-white/10">
+              <ShieldCheck size={20} className={twoStep.on ? "text-leaf" : "text-gold"} /><span><span className="block text-xs text-silk/70">{t("Two-step sign-in")}</span><b>{twoStep.on ? t("On") : t("Off, turn it on")}</b></span>
+            </Link>
+          )}
+        </div>
+      </section>
+
+      <div data-tour="settings" className="space-y-5">
+        <nav aria-label={t("Settings")} className={cn("glass grid grid-cols-2 gap-1.5 rounded-3xl p-2", isOwner && "lg:grid-cols-5")}>
+          {shown.map(({ key, label, hint, icon: Icon }) => (
+            <Link key={key} href={`/settings/${key}`} aria-current={key === current.key ? "page" : undefined} className={cn("flex min-h-14 items-center gap-3 rounded-2xl p-2.5 text-sm transition", isOwner && "max-lg:last:col-span-2", key === current.key ? "bg-navy text-silk shadow-md" : "hover:bg-gold-soft")}>
+              <span className={cn("grid size-9 shrink-0 place-items-center rounded-xl", key === current.key ? "bg-gold text-navy-deep" : "bg-navy/5 text-muted")}><Icon size={17} /></span>
+              <span className="min-w-0"><span className="block font-semibold leading-tight">{label}</span><span className={cn("block truncate text-xs max-lg:hidden", key === current.key ? "text-silk/70" : "text-muted")}>{hint}</span></span>
+            </Link>
+          ))}
+        </nav>
+        <div key={current.key} className="grid min-w-0 gap-5 lg:grid-cols-2 lg:[&>*:last-child:nth-child(odd)]:col-span-2">
+          {current.key === "location" && <LocationsCard />}
+          {current.key === "profile" && (
+            <>
+              {me.uploads && <Card title={t("Your picture")} icon={<Camera size={16} />}><ImageUpload label="photo" name={me.user.name} url={me.user.photoUrl} path="/auth/photo" onChanged={onChanged} /></Card>}
+              <LanguageCard />
+              {isOwner && <AccountCard me={me} onChanged={onChanged} />}
+            </>
+          )}
+          {current.key === "organization" && <OrganizationCard me={me} onChanged={onChanged} />}
+          {current.key === "modules" && <ModulesCard me={me} onChanged={onChanged} />}
+          {current.key === "security" && <><PasswordCard isOwner={isOwner} /><div className="grid gap-5 lg:grid-rows-[auto_1fr]"><TwoStepCard /><DevicesCard me={me} /></div></>}
+        </div>
       </div>
     </>
   );
 }
 
+function LanguageCard() {
+  return (
+    <Card title={t("Language")} icon={<Languages size={16} />} tone="dark">
+      <div role="group" aria-label={t("Language")} className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {Object.entries(languages).map(([key, name]) => (
+          <button key={key} type="button" lang={key} aria-pressed={key === language} onClick={() => setLanguage(key as Language)} className={cn("flex min-h-12 items-center justify-center gap-2 rounded-2xl border px-3 text-sm font-semibold transition", key === language ? "border-navy bg-navy text-silk" : "border-navy/15 bg-silk hover:border-gold hover:bg-gold-soft")}>{key === language && <Check size={15} />}{name}</button>
+        ))}
+      </div>
+    </Card>
+  );
+}
+
+function PasswordCard({ isOwner }: { isOwner: boolean }) {
+  const [changes, setChanges] = useState(0);
+  return (
+    <Card title={t("Change password")} icon={<KeyRound size={16} />} tone="dark">
+      <PasswordForm key={changes} isOwner={isOwner} onDone={() => setChanges(changes + 1)} />
+      {changes > 0 && <p role="status" className="mt-3 text-sm text-leaf-dark">{t("Password changed. Other devices were signed out.")}</p>}
+    </Card>
+  );
+}
+
+type TwoStep = { on: boolean; recoveryCodesLeft: number };
 type Setup = { secret: string; uri: string };
 
 /** A code from the phone besides the password: a stolen password alone then opens nothing. */
 function TwoStepCard() {
-  const { data, error, reload } = useApi<{ on: boolean; recoveryCodesLeft: number }>("/auth/two-step");
+  const { data, error, reload } = useApi<TwoStep>("/auth/two-step");
   const [open, setOpen] = useState<"on" | "off" | null>(null);
   const [setup, setSetup] = useState<Setup | null>(null);
   const [codes, setCodes] = useState<string[] | null>(null);
   const close = () => { setOpen(null); setSetup(null); setCodes(null); reload(); };
   const askPassword = <Field label={t("Current password")} hint={t("To confirm it's you.")}><PasswordInput name="password" autoComplete="current-password" required /></Field>;
   return (
-    <Card title={t("Two-step sign-in")} icon={<ShieldCheck size={16} />} tone="green" className="self-start" action={data && <Badge tone={data.on ? "green" : "grey"}>{data.on ? t("On") : t("Off")}</Badge>}>
+    <Card title={t("Two-step sign-in")} icon={<ShieldCheck size={16} />} tone="green" action={data && <Badge tone={data.on ? "green" : "grey"}>{data.on ? t("On") : t("Off")}</Badge>}>
       {!data ? <Loading error={error} /> : (
         <>
           <p className="text-sm text-muted">{data.on ? t("Signing in needs your password and a code from your phone. Recovery codes left: {n}.", { n: data.recoveryCodesLeft }) : t("Protect your account with a code from an app such as Google Authenticator. Nobody gets in with only your password.")}</p>
@@ -164,7 +227,7 @@ function TwoStepCard() {
 function DevicesCard({ me }: { me: Me }) {
   const { data, error, reload } = useApi<{ device: string | null; createdAt: string; current: boolean }[]>("/auth/devices");
   return (
-    <Card title={t("Signed-in devices")} icon={<MonitorSmartphone size={16} />} tone="blue" className="self-start" action={data && data.length > 1 && <Button variant="danger" onClick={() => api("DELETE", "/auth/devices").then(() => { toast(t("Other devices are signed out")); reload(); }, (e) => toast(errorText(e), true))}>{t("Sign out the others")}</Button>}>
+    <Card title={t("Signed-in devices")} icon={<MonitorSmartphone size={16} />} tone="gold" action={data && data.length > 1 && <Button variant="danger" onClick={() => api("DELETE", "/auth/devices").then(() => { toast(t("Other devices are signed out")); reload(); }, (e) => toast(errorText(e), true))}>{t("Sign out the others")}</Button>}>
       {!data ? <Loading error={error} /> : !data.length ? <Empty>{t("No devices.")}</Empty> : (
         <ul className="divide-y divide-line">{data.map((d, i) => <li key={i} className="flex items-center justify-between gap-3 py-2.5 text-sm"><span><span className="block font-semibold">{(d.device && tServer(d.device)) ?? t("Unknown device")}</span><span className="text-muted">{t("Signed in {createdAt}", { createdAt: dateTime(d.createdAt, me.user.timezone) })}</span></span>{d.current && <Badge tone="green">{t("This device")}</Badge>}</li>)}</ul>
       )}
@@ -172,6 +235,8 @@ function DevicesCard({ me }: { me: Me }) {
     </Card>
   );
 }
+
+const moduleIcons: Record<ModuleKey, typeof MapPin> = { payments: CreditCard, checkins: ScanLine, attendance: Clock, classes: CalendarDays, training: Dumbbell, staff: UserCog, announcements: Megaphone, tickets: TicketCheck, tasks: KanbanSquare, chat: MessagesSquare, reports: BarChart3, assistant: Sparkles };
 
 function ModulesCard({ me, onChanged }: { me: Me; onChanged: () => void }) {
   const [busy, setBusy] = useState(false);
@@ -184,16 +249,22 @@ function ModulesCard({ me, onChanged }: { me: Me; onChanged: () => void }) {
     setBusy(false);
   }
   return (
-    <Card title={t("Modules for {companyName}", { companyName: me.user.companyName })} icon={<Blocks size={16} />} className="self-start">
-      <ul className="space-y-1">
-        {moduleList.map((m) => (
-          <li key={m.key}>
-            <label className="flex min-h-11 items-start gap-3 py-1.5 text-sm">
-              <input type="checkbox" className="mt-0.5 size-4 accent-brand" disabled={busy} checked={me.user.modules.includes(m.key)} onChange={(e) => toggle(m.key, e.target.checked)} />
-              <span><span className="block font-medium">{t(m.label)}</span><span className="block text-muted">{t(m.description)}</span></span>
-            </label>
-          </li>
-        ))}
+    <Card title={t("Modules for {companyName}", { companyName: me.user.companyName })} icon={<Blocks size={16} />} tone="dark">
+      <ul className="grid gap-2.5 sm:grid-cols-2">
+        {moduleList.map((m) => {
+          const Icon = moduleIcons[m.key];
+          const on = me.user.modules.includes(m.key);
+          return (
+            <li key={m.key} className="flex">
+              <label className={cn("flex w-full cursor-pointer items-start gap-3 rounded-2xl border p-3.5 text-sm transition has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-brand", on ? "border-gold/50 bg-gold-soft/50" : "border-line bg-silk text-muted")}>
+                <IconBox tone={on ? "gold" : "grey"}><Icon size={17} /></IconBox>
+                <span className="min-w-0 flex-1"><span className="block font-semibold text-ink">{t(m.label)}</span><span className="mt-0.5 block text-xs text-muted">{t(m.description)}</span></span>
+                <input type="checkbox" role="switch" className="peer sr-only" disabled={busy} checked={on} onChange={(e) => toggle(m.key, e.target.checked)} />
+                <span aria-hidden className={cn("flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition", on ? "justify-end bg-leaf-dark" : "justify-start bg-navy/20")}><span className="size-5 rounded-full bg-white shadow" /></span>
+              </label>
+            </li>
+          );
+        })}
       </ul>
       {error && <Alert>{error}</Alert>}
       <p className="mt-3 text-sm text-muted">{t("Turning a module off hides it. Its data is kept.")}</p>
@@ -204,7 +275,7 @@ function ModulesCard({ me, onChanged }: { me: Me; onChanged: () => void }) {
 function AccountCard({ me, onChanged }: { me: Me; onChanged: () => void }) {
   const [saves, setSaves] = useState(0);
   return (
-    <Card title={t("Your account")} icon={<UserRound size={16} />} tone="green" className="self-start">
+    <Card title={t("Your account")} icon={<UserRound size={16} />} tone="red">
       <Form key={saves} submitLabel={t("Save account")} onSubmit={async (values) => { await api("PUT", "/auth/account", values); setSaves(saves + 1); onChanged(); }}>
         <Field label={t("Your name")}><Input name="name" required minLength={2} maxLength={120} autoComplete="name" defaultValue={me.user.name} /></Field>
         <Field label={t("Sign-in email")}><Input name="email" type="email" required autoComplete="email" defaultValue={me.user.email} /></Field>
@@ -219,7 +290,7 @@ function OrganizationCard({ me, onChanged }: { me: Me; onChanged: () => void }) 
   const { data, error } = useApi<{ name: string; industry: string | null; phone: string | null; address: string | null; country: string; trn: string | null }>("/organizations/current", { fresh: true });
   const [saved, setSaved] = useState(false);
   return (
-    <Card title={t("Organization details")} icon={<Building2 size={16} />} tone="blue" className="self-start">
+    <Card title={t("Organization details")} icon={<Building2 size={16} />} tone="dark">
       {me.uploads && <div className="mb-5"><ImageUpload label="logo" name={me.user.companyName} url={me.user.logoUrl} fit="fit" path="/organizations/current/logo" onChanged={onChanged} /></div>}
       {!data ? <Loading error={error} /> : (
         <Form submitLabel={t("Save")} onSubmit={async (values) => { setSaved(false); await api("PUT", "/organizations/current", values); setSaved(true); onChanged(); }}>

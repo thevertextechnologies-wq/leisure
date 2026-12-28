@@ -61,7 +61,7 @@ export function BarTable({ head, rows }: { head: [string, string]; rows: { label
             <th scope="row" className="w-px max-w-32 truncate py-1.5 pe-4 text-start font-normal text-muted">{r.label}</th>
             <td className="py-1.5">
               <span className="flex items-center gap-3">
-                <span className="h-3.5 flex-1"><span className="block h-full origin-left rtl:origin-right animate-grow rounded-e bg-sky" style={{ width: `${(r.value / max) * 100}%` }} /></span>
+                <span className="h-3.5 flex-1"><span className="block h-full origin-left rtl:origin-right animate-grow rounded-e bg-(--tone,var(--color-sky))" style={{ width: `${(r.value / max) * 100}%` }} /></span>
                 <span className="text-end tabular-nums">{r.text}</span>
               </span>
             </td>

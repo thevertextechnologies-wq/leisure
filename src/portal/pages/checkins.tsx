@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { ScanLine, Users } from "lucide-react";
 import { api, errorText, RequestError, useApi } from "../api";
 import { t } from "../i18n";
 import { DateInput } from "../components/calendar";
@@ -40,8 +41,8 @@ export function CheckInsPage({ me }: { me: Me }) {
   return (
     <>
       <PageHeader title={t("Check-ins")} />
-      <div className="grid items-start gap-5 lg:grid-cols-2">
-        <Card title={t("Check in a client")}>
+      <div className="grid gap-5 lg:grid-cols-2">
+        <Card title={t("Check in a client")} icon={<ScanLine size={16} />} tone="dark">
           {locations.length > 1 && <Field label={t("This front desk is at")} className="mb-4"><Select value={locationId ?? ""} onChange={(e) => { setPlace(e.target.value); localStorage.setItem("checkin-location", e.target.value); }}><option value="">{t("Not set")}</option>{locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</Select></Field>}
           <Input aria-label={t("Find a client")} type="search" autoFocus placeholder={t("Type a name or phone number")} value={search} onChange={(e) => { setSearch(e.target.value); setDone(""); }} className="mt-0!" />
           <div className="mt-3 space-y-2" aria-live="polite">
@@ -58,11 +59,12 @@ export function CheckInsPage({ me }: { me: Me }) {
               </li>
             ))}
           </ul>
+          {!q && !done && !error && <Empty>{t("The clients you search for appear here.")}</Empty>}
           {q && clients.data && !found.length && <Empty>{t("No active client matches.")}</Empty>}
         </Card>
-        <Card title={visits.data ? t("Visits ({n})", { n: visits.data.visits.length }) : t("Visits")} action={<DateInput aria-label={t("Day")} required value={day} onChange={(next) => next && setDay(next)} className="-mt-1.5 w-44" />}>
+        <Card title={visits.data ? t("Visits ({n})", { n: visits.data.visits.length }) : t("Visits")} icon={<Users size={16} />} tone="gold" action={<DateInput aria-label={t("Day")} required value={day} onChange={(next) => next && setDay(next)} className="w-44" />}>
           {!visits.data ? <Loading error={visits.error} /> : !visits.data.visits.length ? <Empty>{t("No visits on this day.")}</Empty> : (
-            <ul className="divide-y divide-line">
+            <ul className="max-h-[32rem] divide-y divide-line overflow-y-auto">
               {visits.data.visits.map((v) => (
                 <li key={v.id} className="flex items-center gap-3 py-2.5 text-sm">
                   <Avatar name={v.client.name} url={v.client.photoUrl} size="size-8" />

@@ -136,9 +136,9 @@ function Portal({ me, reload }: { me: Me; reload: () => void }) {
     staff: () => <StaffPage me={me} onCredentials={setCredentials} />,
     reports: () => <ReportsPage me={me} />,
     activity: () => <ActivityPage me={me} />,
-    settings: () => <SettingsPage me={me} onChanged={reload} />,
+    settings: () => <SettingsPage me={me} section={id} onChanged={reload} />,
   };
-  const withDetails = ["clients", "payments", "boards", "chat", "tickets"];
+  const withDetails = ["clients", "payments", "boards", "chat", "tickets", "settings"];
   // Receipts are open to clients too, although the payments page is not.
   const allowed = canOpen(me, path) || (section === "payments" && !!id && me.user.modules.includes("payments"));
   const page = allowed && !rest && (!id || withDetails.includes(section)) ? pages[section]?.() : null;

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Plus } from "lucide-react";
+import { Megaphone, Plus } from "lucide-react";
 import { MANAGERS } from "../../../shared/config";
 import { api, useApi } from "../api";
 import { t } from "../i18n";
@@ -20,7 +20,7 @@ export function AnnouncementsPage({ me }: { me: Me }) {
       {!data ? <Loading error={error} /> : !data.length ? <Card><Empty>{t("No announcements yet.")}</Empty></Card> : (
         <div className="space-y-4">
           {data.map((a) => (
-            <Card key={a.id} title={a.title} action={a.pinned && <Badge tone="red">{t("Pinned")}</Badge>}>
+            <Card key={a.id} title={a.title} icon={<Megaphone size={16} />} tone={a.pinned ? "red" : "gold"} action={a.pinned && <Badge tone="red">{t("Pinned")}</Badge>}>
               <p className="max-w-prose whitespace-pre-wrap break-words text-sm">{a.body}</p>
               <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm text-muted">
                 {dateTime(a.createdAt, me.user.timezone)}

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ChevronLeft, ChevronRight, Dumbbell, Plus, Target } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, Dumbbell, Plus, Target } from "lucide-react";
 import { DESK } from "../../../shared/config";
 import { api, useApi } from "../api";
 import { t } from "../i18n";
@@ -37,10 +37,10 @@ export function TrainingPage({ me }: { me: Me }) {
           <Button variant="primary" disabled={!data?.clients.length} onClick={() => setEditing({})}><Plus size={16} /> {t("Add session")}</Button>
         </>
       } />
-      <div className="grid items-start gap-5 lg:grid-cols-3">
-        <div className="space-y-5 lg:col-span-2">
+      <div className="grid gap-5 lg:grid-cols-3">
+        <div className="flex flex-col gap-5 lg:col-span-2 [&>*:last-child]:grow">
           {!data ? <Card><Loading error={error} /></Card> : !days.length ? <Card><Empty>{t("No training sessions in these 7 days.")}</Empty></Card> : days.map((d, i) => (
-            <Card key={d} title={weekday(d)} delay={i * 50}>
+            <Card key={d} title={weekday(d)} icon={<CalendarDays size={16} />} tone={i ? "gold" : "dark"} delay={i * 50}>
               <ul className="divide-y divide-line">
                 {data.sessions.filter((s) => s.day === d).map((s) => (
                   <li key={s.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3 text-sm">
@@ -54,7 +54,7 @@ export function TrainingPage({ me }: { me: Me }) {
             </Card>
           ))}
         </div>
-        <Card title={isDesk ? t("Clients and trainers") : t("Your clients")} icon={<Dumbbell size={16} />} delay={80}>
+        <Card title={isDesk ? t("Clients and trainers") : t("Your clients")} icon={<Dumbbell size={16} />} tone="red" delay={80}>
           {!data ? <Loading error={error} /> : !data.clients.length ? <Empty>{isDesk ? t("No active clients yet.") : t("No clients are assigned to you yet. The front desk does that here.")}</Empty> : (
             <ul className="max-h-[32rem] divide-y divide-line overflow-y-auto">
               {(isDesk ? groups : [{ name: "", clients: data.clients }]).flatMap((group) => [

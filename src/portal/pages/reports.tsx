@@ -1,3 +1,4 @@
+import { Clock, CreditCard, RefreshCw, TrendingUp, Wallet } from "lucide-react";
 import { paymentMethods } from "../../../shared/config";
 import { useApi } from "../api";
 import { locale, t } from "../i18n";
@@ -29,20 +30,20 @@ export function ReportsPage({ me }: { me: Me }) {
   return (
     <>
       <PageHeader title={t("Reports")} />
-      <div className="grid items-start gap-5 lg:grid-cols-2">
+      <div className="grid gap-5 lg:grid-cols-2 lg:[&>*:last-child:nth-child(odd)]:col-span-2">
         {has("payments") && (
           <>
-            <Card title={t("Income per month")}>
+            <Card title={t("Income per month")} icon={<Wallet size={16} />} tone="dark">
               <BarTable head={[t("Month"), t("Income")]} rows={data.months.map((m) => ({ label: monthName(m.month), value: m.amount, text: minor(m.amount, currency) }))} />
               {current.vat > 0 && <p className="mt-3 text-sm text-muted">{t("This month includes {vat} VAT.", { vat: minor(current.vat, currency) })}</p>}
             </Card>
-            <Card title={t("This month by payment method")}>
+            <Card title={t("This month by payment method")} icon={<CreditCard size={16} />} tone="gold">
               {!data.methods.length ? <Empty>{t("No payments this month.")}</Empty> : <BarTable head={[t("Method"), t("Income")]} rows={data.methods.map((m) => ({ label: t(paymentMethods[m.method]), value: m.amount, text: minor(m.amount, currency) }))} />}
             </Card>
           </>
         )}
         {has("checkins") && (
-          <Card title={t("Busy hours, last {n} days", { n: data.visitDays })}>
+          <Card title={t("Busy hours, last {n} days", { n: data.visitDays })} icon={<Clock size={16} />} tone="red">
             {!data.visits ? <Empty>{t("No visits recorded yet.")}</Empty> : (
               <>
                 <p className="mb-3 text-sm text-muted">{t("{n} visits by {n2} clients", { n: data.visits, n2: data.visitors })}</p>
@@ -51,8 +52,8 @@ export function ReportsPage({ me }: { me: Me }) {
             )}
           </Card>
         )}
-        <Card title={t("New clients per month")}><BarTable head={[t("Month"), t("New clients")]} rows={data.months.map((m) => ({ label: monthName(m.month), value: m.joined, text: String(m.joined) }))} /></Card>
-        <Card title={t("Renewals per month")}><BarTable head={[t("Month"), t("Renewals")]} rows={data.months.map((m) => ({ label: monthName(m.month), value: m.renewed, text: String(m.renewed) }))} /></Card>
+        <Card title={t("New clients per month")} icon={<TrendingUp size={16} />} tone="green"><BarTable head={[t("Month"), t("New clients")]} rows={data.months.map((m) => ({ label: monthName(m.month), value: m.joined, text: String(m.joined) }))} /></Card>
+        <Card title={t("Renewals per month")} icon={<RefreshCw size={16} />} tone="blue"><BarTable head={[t("Month"), t("Renewals")]} rows={data.months.map((m) => ({ label: monthName(m.month), value: m.renewed, text: String(m.renewed) }))} /></Card>
       </div>
     </>
   );

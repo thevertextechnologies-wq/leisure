@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Plus } from "lucide-react";
+import { Archive, Plus, Tag } from "lucide-react";
 import { MANAGERS, subscriptionTerms, termName } from "../../../shared/config";
 import { api, LIVE, useApi, usePolling } from "../api";
 import { t } from "../i18n";
@@ -22,10 +22,10 @@ export function PlansPage({ me }: { me: Me }) {
       {!plans ? <Loading error={error} /> : (
         <>
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            {subscriptionTerms.map(({ months: n, name }) => {
+            {subscriptionTerms.map(({ months: n, name }, i) => {
               const saved = plans.find((p) => p.name === name);
               return (
-                <Card key={n} title={planLabel(name)} className="flex flex-col">
+                <Card key={n} title={planLabel(name)} icon={<Tag size={16} />} tone={(["dark", "gold", "red", "green"] as const)[i % 4]} className="flex flex-col">
                   <p className="text-2xl font-bold tabular-nums">{saved ? money(saved.price, me.user.currency) : <span className="text-base font-medium text-muted">{t("No price yet")}</span>}</p>
                   {canEdit && <Button className="mt-5 self-start" variant={saved ? "plain" : "primary"} onClick={() => setEditing(n)}>{saved ? t("Change price") : t("Set price")}</Button>}
                 </Card>
@@ -33,7 +33,7 @@ export function PlansPage({ me }: { me: Me }) {
             })}
           </div>
           {canEdit && old.length > 0 && (
-            <Card title={t("Old plans")} className="mt-5">
+            <Card title={t("Old plans")} icon={<Archive size={16} />} tone="grey" className="mt-5">
               <p className="text-sm text-muted">{t("These are no longer offered. Clients who have one keep it until it ends.")}</p>
               <ul className="mt-2 divide-y divide-line">
                 {old.map((p) => (
@@ -94,8 +94,8 @@ export function ClientsPage({ me, onAdd }: { me: Me; onAdd: () => void }) {
   return (
     <>
       <PageHeader title={t("Clients")} action={<>
-        <Input aria-label={t("Search clients")} type="search" placeholder={t("Search name, email or phone")} value={search} onChange={(e) => setSearch(e.target.value)} className="mt-0! w-full sm:w-80!" />
-        <Button variant="primary" onClick={onAdd}><Plus size={16} /> {t("Add client")}</Button>
+        <Input data-tour="client-search" aria-label={t("Search clients")} type="search" placeholder={t("Search name, email or phone")} value={search} onChange={(e) => setSearch(e.target.value)} className="mt-0! w-full sm:w-80!" />
+        <Button data-tour="add-client" variant="primary" onClick={onAdd}><Plus size={16} /> {t("Add client")}</Button>
       </>} />
       {/* While searching, the results move up to the search bar. */}
       {data && data.length > 0 && !q && <ClientsGraphs me={me} clients={data} />}

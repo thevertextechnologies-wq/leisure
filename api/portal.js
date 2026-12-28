@@ -1240,6 +1240,18 @@ function monthRange(param, timezone) {
 
 // server/modules/locations.ts
 import { z as z5 } from "zod";
+
+// shared/geo.ts
+var MAX_ACCURACY_M = 100;
+var GPS_ALLOWANCE_M = 30;
+function distanceM(a, b) {
+  const rad = Math.PI / 180;
+  const h = Math.sin((b.latitude - a.latitude) * rad / 2) ** 2 + Math.cos(a.latitude * rad) * Math.cos(b.latitude * rad) * Math.sin((b.longitude - a.longitude) * rad / 2) ** 2;
+  return Math.round(2 * 6371e3 * Math.asin(Math.min(1, Math.sqrt(h))));
+}
+var isInside = (distance, radiusM, accuracy) => distance <= radiusM + Math.min(accuracy, GPS_ALLOWANCE_M);
+
+// server/modules/locations.ts
 var text = (max) => z5.string().trim().max(max).transform((v) => v || null).nullish();
 var locationInput = z5.object({
   name: z5.string().trim().min(2, "Enter a name").max(80),
@@ -1280,16 +1292,9 @@ var positionInput = z5.object({
   /** Metres; reported by the device. */
   accuracy: z5.number().min(0)
 });
-var MAX_ACCURACY_M = 100;
-var GPS_ALLOWANCE_M = 30;
-function distanceM(a, b) {
-  const rad = Math.PI / 180;
-  const h = Math.sin((b.latitude - a.latitude) * rad / 2) ** 2 + Math.cos(a.latitude * rad) * Math.cos(b.latitude * rad) * Math.sin((b.longitude - a.longitude) * rad / 2) ** 2;
-  return Math.round(2 * 6371e3 * Math.asin(Math.min(1, Math.sqrt(h))));
-}
 async function nearestLocation(session, position) {
   const nearest = (await listLocations(session)).map((location) => ({ location, distance: distanceM(position, location) })).sort((a, b) => a.distance - b.distance)[0];
-  return nearest && { ...nearest, inside: nearest.distance <= nearest.location.radiusM + Math.min(position.accuracy, GPS_ALLOWANCE_M) };
+  return nearest && { ...nearest, inside: isInside(nearest.distance, nearest.location.radiusM, position.accuracy) };
 }
 async function requireAtLocation(session, position) {
   if (position.accuracy > MAX_ACCURACY_M) {
@@ -3066,7 +3071,7 @@ async function getDashboard(session) {
   const isDesk2 = DESK.includes(role);
   const isManager = MANAGERS.includes(role);
   const week = when(COACHES.includes(role) && modules.includes("training"), () => listTraining(session, today));
-  const [clients, visits2, income, money2, classes, training, cards, waiting, urgent, documents, onDuty, unread] = await Promise.all([
+  const [clients, visits2, income, money2, classes, training, cards, waiting, urgent, documents, onDuty, unread, locations] = await Promise.all([
     when(isDesk2, () => getClientStats(session)),
     when(isDesk2 && modules.includes("checkins"), () => getVisits(session, today)),
     when(REPORTS.includes(role) && modules.includes("payments"), () => getIncome(session, today)),
@@ -3088,7 +3093,8 @@ async function getDashboard(session) {
         orderBy: { clockInAt: "asc" }
       })
     ),
-    when(modules.includes("chat"), () => unreadMessages(session))
+    when(modules.includes("chat"), () => unreadMessages(session)),
+    when(role === "OWNER" && (modules.includes("attendance") || modules.includes("checkins")), () => db.location.count({ where: { companyId } }))
   ]);
   const plan = await week;
   const now2 = /* @__PURE__ */ new Date();
@@ -3099,6 +3105,7 @@ async function getDashboard(session) {
   const alert = (count, level, title2, detail, href) => {
     if (count) alerts.push({ level, title: title2(count), detail, href, count });
   };
+  if (locations === 0) alert(1, "high", () => "Office location is not set", "Nobody can clock in until you set it", "/settings/location");
   alert(urgent, "high", (n) => plural(n, "urgent ticket"), "Not resolved yet", "/tickets");
   alert(waiting, "high", (n) => `${plural(n, "client")} waiting for a reply`, "Answer their tickets", "/tickets");
   alert(cards?.filter((c) => c.overdue).length, "high", (n) => `${plural(n, "task")} of yours overdue`, "Finish or move the due date", "/boards");

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { distanceM, isInside, MAX_ACCURACY_M } from "../../shared/geo.js";
 import type { Session } from "../auth/session.js";
 import { db } from "../db.js";
 import { ApiError } from "../errors.js";
@@ -54,24 +55,13 @@ export const positionInput = z.object({
   accuracy: z.number().min(0),
 });
 type Position = z.infer<typeof positionInput>;
-const MAX_ACCURACY_M = 100;
-/** GPS is rarely exact, so this much is allowed on top of the radius, and no more. */
-const GPS_ALLOWANCE_M = 30;
-
-export function distanceM(a: { latitude: number; longitude: number }, b: { latitude: number; longitude: number }) {
-  const rad = Math.PI / 180;
-  const h =
-    Math.sin(((b.latitude - a.latitude) * rad) / 2) ** 2 +
-    Math.cos(a.latitude * rad) * Math.cos(b.latitude * rad) * Math.sin(((b.longitude - a.longitude) * rad) / 2) ** 2;
-  return Math.round(2 * 6_371_000 * Math.asin(Math.min(1, Math.sqrt(h))));
-}
 
 /** The organization's nearest location, and whether the device is inside its radius. */
 export async function nearestLocation(session: Session, position: Position) {
   const nearest = (await listLocations(session))
     .map((location) => ({ location, distance: distanceM(position, location) }))
     .sort((a, b) => a.distance - b.distance)[0];
-  return nearest && { ...nearest, inside: nearest.distance <= nearest.location.radiusM + Math.min(position.accuracy, GPS_ALLOWANCE_M) };
+  return nearest && { ...nearest, inside: isInside(nearest.distance, nearest.location.radiusM, position.accuracy) };
 }
 
 export async function requireAtLocation(session: Session, position: Position) {

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Plus, Printer } from "lucide-react";
+import { CreditCard, Plus, Printer, Wallet } from "lucide-react";
 import { DESK, MANAGERS, paymentMethods } from "../../../shared/config";
 import { api, useApi } from "../api";
 import { t } from "../i18n";
@@ -88,12 +88,12 @@ export function PaymentsPage({ me }: { me: Me }) {
       {!data ? <Loading error={error} /> : (
         <>
           <dl className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
-            {totals.map(([label, amount, note]) => <div key={label} className="glass rounded-2xl p-4"><dt className="text-sm text-muted">{label}</dt><dd className="mt-1 text-lg font-bold tabular-nums">{minor(amount, currency)}</dd>{note && <dd className="mt-0.5 text-xs text-muted">{note}</dd>}</div>)}
+            {totals.map(([label, amount, note], i) => <div key={label} className={cn("tone-tile rounded-2xl p-4 last:col-span-2 xl:last:col-span-1", (["tone-green", "tone-red", "tone-gold", "tone-blue", "tone-grey"] as const)[i])}><dt className="text-sm text-ink/75">{label}</dt><dd className="mt-1 text-lg font-bold tabular-nums">{minor(amount, currency)}</dd>{note && <dd className="mt-0.5 text-xs text-ink/70">{note}</dd>}</div>)}
           </dl>
           {view === "clients" ? <AccountTable me={me} rows={data.accounts} linked={linked} onPay={(row) => setAdding({ client: row, balance: row.balance })} /> : (
-            <div className="grid items-start gap-5 lg:grid-cols-3">
-              <Card title={t("Latest payments")} className="lg:col-span-2"><PaymentTable payments={data.payments} linked={linked} onVoid={MANAGERS.includes(me.user.role) ? setVoiding : undefined} /></Card>
-              <Card title={t("Still to pay")}>
+            <div className="grid gap-5 lg:grid-cols-3">
+              <Card title={t("Latest payments")} icon={<CreditCard size={16} />} tone="dark" className="lg:col-span-2"><PaymentTable payments={data.payments} linked={linked} onVoid={MANAGERS.includes(me.user.role) ? setVoiding : undefined} /></Card>
+              <Card title={t("Still to pay")} icon={<Wallet size={16} />} tone="red">
                 {!data.owing.length ? <Empty>{t("Nobody owes anything.")}</Empty> : (
                   <ul className="divide-y divide-line">
                     {data.owing.map((o) => (
@@ -124,7 +124,7 @@ function AccountTable({ me, rows, linked, onPay }: { me: Me; rows: AccountRow[];
   const amount = (value: number | null | undefined) => (value === null || value === undefined ? "–" : minor(value, currency));
   const now = today(timezone);
   return (
-    <Card title={t("Every client's membership and money")}>
+    <Card title={t("Every client's membership and money")} icon={<Wallet size={16} />} tone="dark">
       {!rows.length ? <Empty>{t("No memberships yet.")}</Empty> : (
         <div className="overflow-x-auto">
           <table className="w-full min-w-[60rem] text-start text-sm">

@@ -69,7 +69,7 @@ export async function getDashboard(session: Session) {
   const isManager = MANAGERS.includes(role);
 
   const week = when(COACHES.includes(role) && modules.includes("training"), () => listTraining(session, today));
-  const [clients, visits, income, money, classes, training, cards, waiting, urgent, documents, onDuty, unread] = await Promise.all([
+  const [clients, visits, income, money, classes, training, cards, waiting, urgent, documents, onDuty, unread, locations] = await Promise.all([
     when(isDesk, () => getClientStats(session)),
     when(isDesk && modules.includes("checkins"), () => getVisits(session, today)),
     when(REPORTS.includes(role) && modules.includes("payments"), () => getIncome(session, today)),
@@ -88,6 +88,7 @@ export async function getDashboard(session: Session) {
       }),
     ),
     when(modules.includes("chat"), () => unreadMessages(session)),
+    when(role === "OWNER" && (modules.includes("attendance") || modules.includes("checkins")), () => db.location.count({ where: { companyId } })),
   ]);
 
   const plan = await week;
@@ -107,6 +108,7 @@ export async function getDashboard(session: Session) {
   const alert = (count: number | null | undefined, level: Alert["level"], title: (n: number) => string, detail: string, href: string) => {
     if (count) alerts.push({ level, title: title(count), detail, href, count });
   };
+  if (locations === 0) alert(1, "high", () => "Office location is not set", "Nobody can clock in until you set it", "/settings/location");
   alert(urgent, "high", (n) => plural(n, "urgent ticket"), "Not resolved yet", "/tickets");
   alert(waiting, "high", (n) => `${plural(n, "client")} waiting for a reply`, "Answer their tickets", "/tickets");
   alert(cards?.filter((c) => c.overdue).length, "high", (n) => `${plural(n, "task")} of yours overdue`, "Finish or move the due date", "/boards");
