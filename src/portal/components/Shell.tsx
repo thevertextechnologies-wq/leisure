@@ -7,6 +7,7 @@ import { language, type Language, languages, setLanguage, t } from "../i18n";
 import { Link, usePath } from "../router";
 import type { Me } from "../types";
 import { Assistant } from "./assistant";
+import { NoticeBell } from "./bell";
 import { Tour, tourSeen } from "./tour";
 import { Avatar, Button, cn, Field, Form, Input, Modal, Select, thumbnail, toast, Toasts } from "./ui";
 
@@ -23,7 +24,7 @@ const navigation: { title: string; items: NavItem[] }[] = [
     { href: "/checkins", label: t("Check-ins"), icon: ScanLine, roles: DESK, module: "checkins" },
     { href: "/training", label: t("Training"), icon: Dumbbell, roles: COACHES, module: "training" },
     { href: "/classes", label: t("Classes"), icon: CalendarDays, roles: [...COACHES, "CLIENT"], module: "classes" },
-    { href: "/plans", label: t("Membership plans"), icon: Tags, roles: DESK },
+    { href: "/plans", label: t("Subscriptions"), icon: Tags, roles: DESK },
     { href: "/payments", label: t("Payments"), icon: CreditCard, roles: MONEY, module: "payments" },
   ] },
   { title: t("Team"), items: [
@@ -97,6 +98,7 @@ export function Shell({ me, children }: { me: Me; children: ReactNode }) {
           <div className="min-w-0 flex-1"><span className="block truncate px-1 text-sm font-semibold lg:hidden">{me.user.companyName}</span><OrganizationTabs me={me} className="max-lg:hidden" /></div>
           {isTeam ? me.user.modules.includes("attendance") && <ClockButton /> : me.user.modules.includes("checkins") && <CheckInButton />}
           {isTeam && me.assistant && me.user.modules.includes("assistant") && <Button variant="dark" aria-expanded={assistant} onClick={() => setAssistant(!assistant)} aria-label={t("AI assistant")} className="max-sm:size-10 max-sm:p-0!"><Sparkles size={16} className="text-gold" /><span className="max-sm:hidden">{t("Ask AI")}</span></Button>}
+          <NoticeBell me={me} />
           <ProfileMenu me={me} onTour={() => { setMenu(false); setAssistant(false); setTour(true); }} />
         </div>
         <OrganizationTabs me={me} className="mt-2 lg:hidden" />

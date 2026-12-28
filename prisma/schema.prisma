@@ -68,6 +68,8 @@ model Company {
   locations     Location[]
   attendance    Attendance[]
   auditLogs     AuditLog[]
+  credits       CreditEntry[]
+  notices       Notice[]
 }
 
 /// A sign-in account. What it may do in each organization is on OrganizationMember.
@@ -95,6 +97,7 @@ model User {
   staff       Staff[]
   attendance  Attendance[]
   auditLogs   AuditLog[]
+  notices     Notice[]
 
   assignedCards   CardAssignee[]
   assignedTickets Ticket[]       @relation("Assignee")
@@ -175,6 +178,8 @@ model Client {
   checkIns      CheckIn[]
   training      TrainingSession[]
   tickets       Ticket[]
+  credits       CreditEntry[]
+  notices       Notice[]
 
   @@unique([userId, companyId])
   @@unique([id, companyId])
@@ -203,19 +208,20 @@ model MembershipPlan {
 /// One period a client signed up for. Renewing adds a row, so history is kept.
 /// Plan name and price are copied: editing a plan must not rewrite the past.
 model Subscription {
-  id        String         @id @default(cuid())
+  id        String          @id @default(cuid())
   companyId String
-  company   Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  company   Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
   clientId  String
   // The composite keys make the database itself refuse cross-organization links.
-  client    Client         @relation(fields: [clientId, companyId], references: [id, companyId], onDelete: Cascade)
-  planId    String
-  plan      MembershipPlan @relation(fields: [planId, companyId], references: [id, companyId], onDelete: Restrict)
+  client    Client          @relation(fields: [clientId, companyId], references: [id, companyId], onDelete: Cascade)
+  /// Only when a saved plan was chosen. Otherwise planName says how long it is: "Monthly", "3 months".
+  planId    String?
+  plan      MembershipPlan? @relation(fields: [planId, companyId], references: [id, companyId], onDelete: Restrict)
   planName  String
   price     Int
-  startDate DateTime       @db.Date
-  endDate   DateTime       @db.Date // last valid day
-  createdAt DateTime       @default(now())
+  startDate DateTime        @db.Date
+  endDate   DateTime        @db.Date // last valid day
+  createdAt DateTime        @default(now())
 
   @@index([clientId, endDate])
   @@index([companyId, endDate])
@@ -273,6 +279,50 @@ model Payment {
 
   @@unique([companyId, number])
   @@index([companyId, paidOn])
+  @@index([clientId])
+}
+
+/// Credit given or taken without money changing hands, in minor units. Money a client pays in advance is a Payment.
+model CreditEntry {
+  id        String   @id @default(cuid())
+  companyId String
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  clientId  String
+  client    Client   @relation(fields: [clientId, companyId], references: [id, companyId], onDelete: Cascade)
+  amount    Int
+  reason    String
+  byName    String
+  createdAt DateTime @default(now())
+
+  @@index([clientId, createdAt])
+  @@index([companyId])
+}
+
+enum NoticeKind {
+  EXPIRING
+  EXPIRED
+  NEW_CLIENT
+  RENEWED
+}
+
+/// One line under the bell of one person. The key stops the same notice from appearing twice.
+model Notice {
+  id        String     @id @default(cuid())
+  companyId String
+  company   Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Whom it is about.
+  clientId  String
+  client    Client     @relation(fields: [clientId, companyId], references: [id, companyId], onDelete: Cascade)
+  kind      NoticeKind
+  key       String
+  endDate   DateTime?  @db.Date
+  readAt    DateTime?
+  createdAt DateTime   @default(now())
+
+  @@unique([userId, companyId, key])
+  @@index([companyId, kind])
   @@index([clientId])
 }
 
@@ -392,7 +442,7 @@ model Attendance {
   userId             String?
   user               User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
   /// The shift this clock-in belongs to; empty for a second clock-in on the same day.
-  shiftStart String?
+  shiftStart         String?
   personName         String
   clockInAt          DateTime  @default(now())
   clockInLocationId  String?

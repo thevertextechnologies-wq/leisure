@@ -1,37 +1,52 @@
 import { useState } from "react";
 import { Plus } from "lucide-react";
-import { MANAGERS } from "../../../shared/config";
+import { MANAGERS, subscriptionTerms, termName } from "../../../shared/config";
 import { api, useApi } from "../api";
 import { t } from "../i18n";
-import { Avatar, Badge, Button, Card, ConfirmModal, Empty, Field, Form, Input, Loading, Modal, money, months, PageHeader, Select, StateBadge, Textarea, day } from "../components/ui";
+import { Avatar, Badge, Button, Card, ConfirmModal, day, Empty, Field, Form, Input, KindBadge, Loading, minor, Modal, money, months, PageHeader, planLabel, Select, StateBadge } from "../components/ui";
 import { Link } from "../router";
 import type { ClientRow, Me, Plan } from "../types";
 
+/** The price of each length. Plans with other names, from before, can only be removed. */
 export function PlansPage({ me }: { me: Me }) {
   const { data: plans, error, reload } = useApi<Plan[]>("/plans");
-  const [editing, setEditing] = useState<Plan | "new" | null>(null);
+  const [editing, setEditing] = useState<number | null>(null);
   const [deleting, setDeleting] = useState<Plan | null>(null);
   const canEdit = MANAGERS.includes(me.user.role);
-  const add = canEdit && <Button variant="primary" onClick={() => setEditing("new")}><Plus size={16} /> {t("Add plan")}</Button>;
+  const terms: string[] = subscriptionTerms.map((term) => term.name);
+  const old = plans?.filter((p) => !terms.includes(p.name)) ?? [];
   return (
     <>
-      <PageHeader title={t("Membership plans")} subtitle={t("What clients can sign up for")} action={add} />
-      {!plans ? <Loading error={error} /> : !plans.length ? <Card><Empty>{t("No plans yet. Add one, such as “Monthly”, then assign it to clients.")}</Empty></Card> : (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {plans.map((p) => (
-            <Card key={p.id} title={p.name} action={!p.isActive && <Badge tone="grey">{t("Off")}</Badge>} className="flex flex-col">
-              <p className="text-2xl font-bold tabular-nums">{money(p.price, me.user.currency)}</p>
-              <p className="text-sm text-muted">{t("for {duration}", { duration: months(p.durationMonths) })}</p>
-              {p.description && <p className="mt-3 text-sm">{p.description}</p>}
-              {canEdit && <div className="mt-auto flex gap-2 pt-5">
-                <Button onClick={() => setEditing(p)}>{t("Edit")}</Button>
-                {!p._count.subscriptions && <Button variant="danger" onClick={() => setDeleting(p)}>{t("Delete")}</Button>}
-              </div>}
+      <PageHeader title={t("Subscriptions")} subtitle={t("The usual price of each length. It is filled in when you add or renew a client, and can be changed there.")} />
+      {!plans ? <Loading error={error} /> : (
+        <>
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            {subscriptionTerms.map(({ months: n, name }) => {
+              const saved = plans.find((p) => p.name === name);
+              return (
+                <Card key={n} title={planLabel(name)} className="flex flex-col">
+                  <p className="text-2xl font-bold tabular-nums">{saved ? money(saved.price, me.user.currency) : <span className="text-base font-medium text-muted">{t("No price yet")}</span>}</p>
+                  {canEdit && <Button className="mt-5 self-start" variant={saved ? "plain" : "primary"} onClick={() => setEditing(n)}>{saved ? t("Change price") : t("Set price")}</Button>}
+                </Card>
+              );
+            })}
+          </div>
+          {canEdit && old.length > 0 && (
+            <Card title={t("Old plans")} className="mt-5">
+              <p className="text-sm text-muted">{t("These are no longer offered. Clients who have one keep it until it ends.")}</p>
+              <ul className="mt-2 divide-y divide-line">
+                {old.map((p) => (
+                  <li key={p.id} className="flex items-center justify-between gap-4 py-3 text-sm">
+                    <span className="min-w-0"><span className="block truncate font-medium">{p.name}</span><span className="text-muted">{months(p.durationMonths)}, {money(p.price, me.user.currency)}</span></span>
+                    {p._count.subscriptions ? <span className="shrink-0 text-muted">{t("Used {n} times", { n: p._count.subscriptions })}</span> : <Button variant="danger" onClick={() => setDeleting(p)}>{t("Delete")}</Button>}
+                  </li>
+                ))}
+              </ul>
             </Card>
-          ))}
-        </div>
+          )}
+        </>
       )}
-      {editing && <PlanModal plan={editing === "new" ? null : editing} currency={me.user.currency} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); reload(); }} />}
+      {editing && plans && <PriceModal months={editing} plan={plans.find((p) => p.name === termName(editing))} currency={me.user.currency} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); reload(); }} />}
       {deleting && (
         <ConfirmModal title={t("Delete plan")} confirmLabel={t("Delete plan")} message={t("Delete “{name}”? No client has used it.", { name: deleting.name })} onClose={() => setDeleting(null)}
           onConfirm={async () => { await api("DELETE", `/plans/${deleting.id}`); setDeleting(null); reload(); }} />
@@ -40,45 +55,34 @@ export function PlansPage({ me }: { me: Me }) {
   );
 }
 
-function PlanModal({ plan, currency, onClose, onSaved }: { plan: Plan | null; currency: string; onClose: () => void; onSaved: () => void }) {
+function PriceModal({ months: length, plan, currency, onClose, onSaved }: { months: number; plan?: Plan; currency: string; onClose: () => void; onSaved: () => void }) {
   return (
-    <Modal title={plan ? t("Edit plan") : t("Add plan")} onClose={onClose}>
-      <Form
-        submitLabel={plan ? t("Save plan") : t("Add plan")}
-        footer={<Button onClick={onClose}>{t("Cancel")}</Button>}
+    <Modal title={planLabel(termName(length))} onClose={onClose}>
+      <Form submitLabel={t("Save price")} done={t("Saved")} footer={<Button onClick={onClose}>{t("Cancel")}</Button>}
         onSubmit={async (v) => {
-          const body = { name: v.name, description: v.description, price: Number(v.price), durationMonths: Number(v.durationMonths), isActive: v.isActive !== "no" };
-          await api(plan ? "PUT" : "POST", plan ? `/plans/${plan.id}` : "/plans", body);
+          await api(plan ? "PUT" : "POST", plan ? `/plans/${plan.id}` : "/plans", { name: termName(length), price: Number(v.price), durationMonths: length, isActive: true });
           onSaved();
         }}
       >
-        <Field label={t("Name")}><Input name="name" required minLength={2} maxLength={80} placeholder={t("Monthly")} defaultValue={plan?.name} /></Field>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label={t("Price ({currency})", { currency })}><Input name="price" type="number" min={0} step={1} required defaultValue={plan?.price} /></Field>
-          <Field label={t("Duration in months")}><Input name="durationMonths" type="number" min={1} max={60} step={1} required defaultValue={plan?.durationMonths ?? 1} /></Field>
-        </div>
-        <Field label={t("Description (optional)")}><Textarea name="description" maxLength={300} defaultValue={plan?.description ?? ""} /></Field>
-        {plan && (
-          <Field label={t("Available for new memberships")} hint={t("Price changes apply to new memberships only.")}>
-            <Select name="isActive" defaultValue={plan.isActive ? "yes" : "no"}><option value="yes">{t("Yes")}</option><option value="no">{t("No, turn this plan off")}</option></Select>
-          </Field>
-        )}
+        <Field label={t("Price ({currency})", { currency })} hint={t("Price changes apply to new memberships only.")}><Input name="price" type="number" min={0} step={1} required autoFocus defaultValue={plan?.price} /></Field>
       </Form>
     </Modal>
   );
 }
 
-const filters = { ALL: t("All active"), RUNNING: t("Running"), EXPIRING: t("Expiring soon"), EXPIRED: t("Expired"), NONE: t("No membership"), INACTIVE: t("Inactive") } as const;
+const filters = { ALL: t("All active"), RUNNING: t("Running"), EXPIRING: t("Expiring soon"), EXPIRED: t("Expired"), NEW: t("New clients"), RENEWAL: t("Renewed"), OWING: t("Money to pay"), NONE: t("No membership"), INACTIVE: t("Inactive") } as const;
 type Filter = keyof typeof filters;
 
 function matches(c: ClientRow, filter: Filter) {
   if (filter === "INACTIVE" || c.status === "INACTIVE") return filter === c.status;
   if (filter === "ALL") return true;
   if (filter === "RUNNING") return c.membership.state === "ACTIVE" || c.membership.state === "EXPIRING";
+  if (filter === "OWING") return c.balance > 0;
+  if (filter === "NEW" || filter === "RENEWAL") return c.kind === filter;
   return c.membership.state === filter;
 }
 
-export function ClientsPage({ onAdd }: { onAdd: () => void }) {
+export function ClientsPage({ me, onAdd }: { me: Me; onAdd: () => void }) {
   const { data, error } = useApi<ClientRow[]>("/clients");
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<Filter>("ALL");
@@ -100,11 +104,11 @@ export function ClientsPage({ onAdd }: { onAdd: () => void }) {
             <ul className="divide-y divide-line">
               {rows.map((c) => (
                 <li key={c.id}>
-                  <Link href={`/clients/${c.id}`} className="-mx-2 grid items-center gap-x-4 gap-y-1 rounded-2xl px-2 py-3 text-sm transition hover:bg-gold-soft sm:grid-cols-[1.5fr_1.5fr_auto_7rem]">
+                  <Link href={`/clients/${c.id}`} className="-mx-2 grid items-center gap-x-4 gap-y-1 rounded-2xl px-2 py-3 text-sm transition hover:bg-gold-soft sm:grid-cols-[1.5fr_1.2fr_1fr_10rem]">
                     <span className="flex min-w-0 items-center gap-3"><Avatar name={c.name} url={c.photoUrl} /><span className="min-w-0"><span className="block truncate font-semibold">{c.name}</span><span className="block truncate text-muted">{c.phone || c.email || t("No contact details")}</span></span></span>
-                    <span className="min-w-0 text-muted"><span className="block truncate">{c.membership.planName ?? t("No plan")}</span>{c.membership.endDate && <span className="block">{t("until {endDate}", { endDate: day(c.membership.endDate) })}</span>}</span>
-                    <span>{c.status === "INACTIVE" ? <Badge tone="grey">{t("Inactive")}</Badge> : <StateBadge state={c.membership.state} />}</span>
-                    <span className="text-muted sm:text-end">{c.hasLogin ? t("Has login") : t("No login")}</span>
+                    <span className="min-w-0 text-muted"><span className="block truncate">{c.membership.planName ? planLabel(c.membership.planName) : t("No plan")}</span>{c.membership.endDate && <span className="block">{t("Expires on {endDate}", { endDate: day(c.membership.endDate) })}</span>}</span>
+                    <span>{c.status === "INACTIVE" ? <Badge tone="grey">{t("Inactive")}</Badge> : <span className="flex flex-wrap gap-1.5"><StateBadge state={c.membership.state} /><KindBadge kind={c.kind} /></span>}</span>
+                    <span className="text-muted sm:text-end">{c.balance > 0 && <span className="block font-medium text-red-800">{t("To pay:")} {minor(c.balance, me.user.currency)}</span>}{c.hasLogin ? t("Has login") : t("No login")}</span>
                   </Link>
                 </li>
               ))}

@@ -1,12 +1,12 @@
 import { z } from "zod";
 import { countries, paymentMethods } from "../../shared/config.js";
 import type { Session } from "../auth/session.js";
-import { db } from "../db.js";
+import { db, type Tx } from "../db.js";
 import { ApiError } from "../errors.js";
 import type { Payment } from "../generated/prisma/client.js";
 import { audit } from "./audit.js";
-import { membershipOf } from "./clients.js";
-import { daySchema, toDate, toDay, todayIn } from "./dates.js";
+import { accountOf, accountParts, currentPeriod } from "./accounts.js";
+import { addDays, daySchema, toDate, toDay, todayIn } from "./dates.js";
 
 type Method = keyof typeof paymentMethods;
 
@@ -17,6 +17,8 @@ export const paymentInput = z.object({
   description: z.string().trim().max(200).transform((v) => v || "Membership").default("Membership"),
   paidOn: z.preprocess((v) => v || undefined, daySchema.optional()),
 });
+/** Taken together with a new membership: the client is known. */
+export const firstPaymentInput = paymentInput.omit({ clientId: true });
 
 const shape = (p: Payment) => ({
   id: p.id, number: p.number, amount: p.amount, vat: p.vat, currency: p.currency, method: p.method,
@@ -27,70 +29,82 @@ const shape = (p: Payment) => ({
 export const includedVat = (amount: number, percent: number) => Math.round((amount * percent) / (100 + percent));
 
 export async function listPayments(session: Session) {
-  const [payments, charged, paid, clients] = await Promise.all([
+  const today = todayIn(session.timezone);
+  const [payments, clients] = await Promise.all([
     db.payment.findMany({ where: { companyId: session.companyId }, include: { client: { select: { id: true, name: true } } }, orderBy: { number: "desc" }, take: 200 }),
-    db.subscription.groupBy({ by: ["clientId"], where: { companyId: session.companyId }, _sum: { price: true } }),
-    db.payment.groupBy({ by: ["clientId"], where: { companyId: session.companyId, voidedAt: null }, _sum: { amount: true } }),
-    db.client.findMany({ where: { companyId: session.companyId, status: "ACTIVE" }, select: { id: true, name: true, phone: true }, orderBy: { name: "asc" } }),
+    db.client.findMany({ where: { companyId: session.companyId }, select: { id: true, name: true, phone: true, status: true, ...accountParts }, orderBy: { name: "asc" } }),
   ]);
-  const paidBy = new Map(paid.map((p) => [p.clientId, p._sum.amount ?? 0]));
-  const owing = charged
-    .map((c) => ({ clientId: c.clientId, balance: (c._sum.price ?? 0) * 100 - (paidBy.get(c.clientId) ?? 0) }))
-    .filter((c) => c.balance > 0);
-  const names = await db.client.findMany({ where: { id: { in: owing.map((o) => o.clientId) }, companyId: session.companyId }, select: { id: true, name: true, phone: true } });
-  const byId = new Map(names.map((n) => [n.id, n]));
+  const accounts = clients.map(({ id, name, phone, status, ...parts }) => {
+    const account = accountOf(parts.subscriptions, parts.payments, parts.credits, today);
+    // The last membership: it holds the open money and the final day.
+    const period = account.periods.at(-1) ?? null;
+    return { id, name, phone, active: status === "ACTIVE", period, end: period?.endDate ?? null, received: account.received, balance: account.balance, next: status === "ACTIVE" ? account.next : null };
+  });
+  const month = addDays(today, 30);
+  const sum = (amounts: number[]) => amounts.reduce((a, b) => a + b, 0);
   return {
-    clients,
-    payments: payments.map((p) => ({ ...shape(p), client: p.client })),
-    owing: owing.map((o) => ({ ...byId.get(o.clientId)!, balance: o.balance })).sort((a, b) => b.balance - a.balance),
+    clients: accounts.filter((a) => a.active).map(({ id, name, phone }) => ({ id, name, phone })),
+    payments: payments.map((p) => ({ ...shape(p), kind: (p.taking as Taking | null)?.kind ?? null, client: p.client })),
+    owing: accounts.filter((a) => a.balance > 0).map(({ id, name, phone, balance }) => ({ id, name, phone, balance })).sort((a, b) => b.balance - a.balance),
+    /** Every client with a membership or money, the first to end on top. */
+    accounts: accounts.filter((a) => a.period || a.balance || a.received).sort((a, b) => (a.end ?? "9").localeCompare(b.end ?? "9")),
+    totals: {
+      received: sum(accounts.map((a) => a.received)),
+      due: sum(accounts.map((a) => Math.max(0, a.balance))),
+      credit: sum(accounts.map((a) => Math.max(0, -a.balance))),
+      /** From memberships that end within 30 days, if they renew at the same price. */
+      expected: sum(accounts.map((a) => (a.next && a.end! >= today && a.end! <= month ? a.next.amount : 0))),
+      /** Ended and not renewed: what a renewal would bring. */
+      lapsed: sum(accounts.map((a) => (a.next && a.end! < today ? a.next.amount : 0))),
+    },
   };
 }
 
 export const clientPayments = async (session: Session, clientId: string) =>
   (await db.payment.findMany({ where: { clientId, companyId: session.companyId }, orderBy: { number: "desc" } })).map(shape);
 
-/** What the client owes, in minor units. Negative means they paid in advance. */
-export async function balanceOf(session: Session, clientId: string) {
-  const where = { clientId, companyId: session.companyId };
-  const [charged, paid] = await Promise.all([
-    db.subscription.aggregate({ where, _sum: { price: true } }),
-    db.payment.aggregate({ where: { ...where, voidedAt: null }, _sum: { amount: true } }),
-  ]);
-  return (charged._sum.price ?? 0) * 100 - (paid._sum.amount ?? 0);
-}
-
-export type Taking = { plan: string | null; from: string | null; until: string | null; trainer: string | null; training: string[] };
+/** Kept with the payment. Receipts from before December 2026 have only the first five. */
+export type Taking = {
+  plan: string | null; from: string | null; until: string | null; trainer: string | null; training: string[];
+  kind?: "NEW" | "RENEWAL" | null; price?: number | null; due?: number; credit?: number; receivedBy?: string;
+};
 
 export async function createPayment(session: Session, input: z.infer<typeof paymentInput>) {
+  return db.$transaction((tx) => addPayment(tx, session, input));
+}
+
+export async function addPayment(tx: Tx, session: Session, input: z.infer<typeof paymentInput>) {
   const today = todayIn(session.timezone);
   if (input.paidOn && input.paidOn > today) throw new ApiError(400, "The payment date can't be in the future");
-  return db.$transaction(async (tx) => {
-    const client = await tx.client.findFirst({
-      where: { id: input.clientId, companyId: session.companyId },
-      include: { subscriptions: true, trainer: { select: { name: true } }, training: { select: { title: true }, orderBy: { startsAt: "desc" }, take: 20 } },
-    });
-    if (!client) throw new ApiError(404, "Client not found");
-    // The increment locks the company row, so receipt numbers are unique and have no gaps.
-    const company = await tx.company.update({ where: { id: session.companyId }, data: { receiptCounter: { increment: 1 } } });
-    const amount = Math.round(input.amount * 100);
-    const percent = company.trn ? (countries[company.country as keyof typeof countries]?.vatPercent ?? 0) : 0;
-    const membership = membershipOf(client.subscriptions, today);
-    const withTraining = session.modules.includes("training");
-    const taking: Taking = {
-      plan: membership.planName, from: membership.startDate, until: membership.endDate,
-      trainer: withTraining ? (client.trainer?.name ?? null) : null,
-      training: withTraining ? [...new Set(client.training.map((s) => s.title))].slice(0, 4) : [],
-    };
-    const payment = await tx.payment.create({
-      data: {
-        companyId: company.id, clientId: client.id, number: company.receiptCounter, amount, vat: includedVat(amount, percent),
-        trn: percent ? company.trn : null, currency: company.currency, method: input.method, description: input.description, taking,
-        paidOn: toDate(input.paidOn ?? today),
-      },
-    });
-    await audit(tx, session, "payment.create", payment.id, `#${payment.number} ${client.name} ${company.currency} ${(amount / 100).toFixed(2)}`);
-    return { id: payment.id };
+  // The increment locks the company row, so receipt numbers are unique and have no gaps.
+  const company = await tx.company.update({ where: { id: session.companyId }, data: { receiptCounter: { increment: 1 } } });
+  const client = await tx.client.findFirst({
+    where: { id: input.clientId, companyId: session.companyId },
+    include: { ...accountParts, trainer: { select: { name: true } }, training: { select: { title: true }, orderBy: { startsAt: "desc" }, take: 20 } },
   });
+  if (!client) throw new ApiError(404, "Client not found");
+  const amount = Math.round(input.amount * 100);
+  const percent = company.trn ? (countries[company.country as keyof typeof countries]?.vatPercent ?? 0) : 0;
+  // The receipt names the membership this money goes to: the oldest one not paid yet, else the running one.
+  const before = accountOf(client.subscriptions, client.payments, client.credits, today);
+  const period = before.periods.find((p) => p.due > 0) ?? currentPeriod(before);
+  const balance = before.balance - amount;
+  const withTraining = session.modules.includes("training");
+  const taking: Taking = {
+    plan: period?.planName ?? null, from: period?.startDate ?? null, until: period?.endDate ?? null,
+    kind: period?.kind ?? null, price: period ? period.price * 100 : null, due: Math.max(0, balance), credit: Math.max(0, -balance), receivedBy: session.name,
+    trainer: withTraining ? (client.trainer?.name ?? null) : null,
+    training: withTraining ? [...new Set(client.training.map((s) => s.title))].slice(0, 4) : [],
+  };
+  const payment = await tx.payment.create({
+    data: {
+      companyId: company.id, clientId: client.id, number: company.receiptCounter, amount, vat: includedVat(amount, percent),
+      trn: percent ? company.trn : null, currency: company.currency, method: input.method, description: input.description, taking,
+      paidOn: toDate(input.paidOn ?? today),
+    },
+  });
+  await audit(tx, session, "payment.create", payment.id, `#${payment.number} ${client.name} ${company.currency} ${(amount / 100).toFixed(2)}`);
+  return { id: payment.id };
 }
 
 export async function voidPayment(session: Session, id: string) {
@@ -107,5 +121,5 @@ export async function getReceipt(session: Session, id: string) {
     include: { client: { select: { name: true, photoUrl: true } }, company: { select: { name: true, address: true, phone: true, logoUrl: true } } },
   });
   if (!payment) throw new ApiError(404, "Receipt not found");
-  return { ...shape(payment), trn: payment.trn, clientName: payment.client.name, clientPhotoUrl: payment.client.photoUrl, taking: payment.taking as Taking | null, organization: payment.company };
+  return { ...shape(payment), trn: payment.trn, clientId: payment.clientId, clientName: payment.client.name, clientPhotoUrl: payment.client.photoUrl, taking: payment.taking as Taking | null, organization: payment.company };
 }

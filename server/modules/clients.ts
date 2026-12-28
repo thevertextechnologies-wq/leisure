@@ -4,15 +4,19 @@ import { emailSchema } from "../auth/service.js";
 import type { Session } from "../auth/session.js";
 import { db, type Tx } from "../db.js";
 import { ApiError } from "../errors.js";
-import type { Client, Subscription, User } from "../generated/prisma/client.js";
+import type { Client, CreditEntry, Payment, Subscription, User } from "../generated/prisma/client.js";
 import { removeImage } from "../storage.js";
 import { audit } from "./audit.js";
 import { assertLocation } from "./locations.js";
 import { createLogin, emailTaken, removeLogin, resetLogin, syncLogin } from "./logins.js";
 import { removeFiles } from "./attachments.js";
 import { clientTraining } from "./training.js";
-import { balanceOf, clientPayments } from "./payments.js";
-import { addDays, daySchema, periodEnd, toDate, toDay, todayIn } from "./dates.js";
+import { accountOf, accountParts, type Account } from "./accounts.js";
+import { announceMembership } from "./notices.js";
+import { addPayment, clientPayments, firstPaymentInput } from "./payments.js";
+import { recentVisits } from "./checkins.js";
+import { termName } from "../../shared/config.js";
+import { addDays, dayIn, daySchema, periodEnd, toDate, toDay, todayIn } from "./dates.js";
 
 const EXPIRING_DAYS = 7;
 
@@ -32,7 +36,18 @@ const profileInput = z.object({
   locationId: text(100),
 });
 
-export const subscriptionInput = z.object({ planId: z.string().min(1, "Choose a plan"), startDate: emptyToNull(daySchema) });
+/** A length in months with a price, or a saved plan. The end follows from the length, unless another day is given. */
+export const subscriptionInput = z
+  .object({
+    planId: text(100),
+    months: z.number("Enter the duration").int().min(1, "At least 1 month").max(60, "At most 60 months").nullish(),
+    price: z.number("Enter a price").int("Use a whole number").min(0).max(100_000_000).nullish(),
+    startDate: emptyToNull(daySchema),
+    endDate: emptyToNull(daySchema),
+    payment: firstPaymentInput.nullish(),
+  })
+  .refine((s) => s.planId || s.months, "Choose a subscription")
+  .refine((s) => s.planId || typeof s.price === "number", "Enter a price");
 
 export const createClientInput = profileInput.extend({
   /** Creates a login with this password; the client must change it at first sign-in. */
@@ -68,10 +83,12 @@ export function membershipOf(subscriptions: Subscription[], today: string) {
   return { state: (upcoming ? "UPCOMING" : "EXPIRED") as MembershipState, planName: shown.planName, startDate: shown.start, endDate: shown.end };
 }
 
-type Loaded = Client & { subscriptions: Subscription[]; user: Pick<User, "lastLoginAt"> | null };
+type Loaded = Client & { subscriptions: Subscription[]; payments: Pick<Payment, "amount" | "voidedAt">[]; credits: Pick<CreditEntry, "amount">[]; user: Pick<User, "lastLoginAt"> | null };
 const pictures = { where: { kind: "PICTURE" }, select: { id: true, name: true, bytes: true, createdAt: true }, orderBy: { createdAt: "desc" } } as const;
 const trainer = { select: { id: true, name: true } } as const;
-const include = { subscriptions: { orderBy: { startDate: "desc" } }, user: { select: { lastLoginAt: true } } } as const;
+const include = { ...accountParts, subscriptions: { orderBy: { startDate: "desc" } }, user: { select: { lastLoginAt: true } } } as const;
+
+const accountFor = (client: Loaded, today: string) => accountOf(client.subscriptions, client.payments, client.credits, today);
 
 const summary = (client: Loaded, today: string) => ({
   id: client.id,
@@ -84,35 +101,41 @@ const summary = (client: Loaded, today: string) => ({
   hasLogin: client.userId !== null,
   lastLoginAt: client.user?.lastLoginAt ?? null,
   membership: membershipOf(client.subscriptions, today),
+  /** Signed up once, or came back for more. */
+  kind: client.subscriptions.length > 1 ? ("RENEWAL" as const) : client.subscriptions.length ? ("NEW" as const) : null,
+  lastSignUp: client.subscriptions.length ? client.subscriptions[0].createdAt : null,
 });
 
-const history = (client: Loaded) =>
-  client.subscriptions.map((s) => ({
-    id: s.id,
-    planName: s.planName,
-    price: s.price,
-    startDate: toDay(s.startDate),
-    endDate: toDay(s.endDate),
-  }));
+/** All memberships, the newest first. What was paid is only shown with the payments module. */
+const history = (account: Account, withMoney: boolean) =>
+  account.periods.map(({ paid, due, ...p }) => ({ ...p, paid: withMoney ? paid : null, due: withMoney ? due : null })).reverse();
 
 export async function listClients(session: Session) {
   const clients = await db.client.findMany({ where: { companyId: session.companyId }, include, orderBy: { createdAt: "desc" } });
   const today = todayIn(session.timezone);
-  return clients.map((c) => summary(c, today));
+  const withMoney = session.modules.includes("payments");
+  return clients.map((c) => ({ ...summary(c, today), balance: withMoney ? accountFor(c, today).balance : 0 }));
 }
 
 /** Payments and balance, or nothing when the payments module is off. */
-const money = async (session: Session, clientId: string) =>
-  session.modules.includes("payments")
-    ? { payments: await clientPayments(session, clientId), balance: await balanceOf(session, clientId) }
-    : { payments: [], balance: 0 };
+async function money(session: Session, client: Loaded) {
+  const account = accountFor(client, todayIn(session.timezone));
+  const on = session.modules.includes("payments");
+  const [payments, credits] = on
+    ? await Promise.all([clientPayments(session, client.id), db.creditEntry.findMany({ where: { clientId: client.id, companyId: session.companyId }, select: { id: true, amount: true, reason: true, byName: true, createdAt: true }, orderBy: { createdAt: "desc" } })])
+    : [[], []];
+  return { payments, credits, subscriptions: history(account, on), balance: on ? account.balance : 0, received: on ? account.received : 0, next: on ? account.next : null };
+}
+/** Attendance, or nothing when check-ins are off. */
+const visits = async (session: Session, clientId: string) => (session.modules.includes("checkins") ? recentVisits(session, clientId) : null);
 
 export async function getClient(session: Session, id: string) {
   const client = await db.client.findFirst({ where: { id, companyId: session.companyId }, include: { ...include, trainer, location: { select: { name: true } }, files: { select: { id: true, name: true, bytes: true, createdAt: true, kind: true }, orderBy: { createdAt: "desc" } } } });
   if (!client) throw new ApiError(404, "Client not found");
   const files = (kind: "DOCUMENT" | "PICTURE") => client.files.filter((f) => f.kind === kind).map(({ kind: _kind, ...f }) => f);
   return {
-    ...(await money(session, id)),
+    ...(await money(session, client)),
+    visits: await visits(session, id),
     ...summary(client, todayIn(session.timezone)),
     gender: client.gender,
     dateOfBirth: client.dateOfBirth && toDay(client.dateOfBirth),
@@ -125,7 +148,6 @@ export async function getClient(session: Session, id: string) {
     goal: client.goal,
     trainingPlan: client.trainingPlan,
     training: await clientTraining(session, id),
-    subscriptions: history(client),
     files: files("DOCUMENT"),
     pictures: files("PICTURE"),
   };
@@ -138,8 +160,8 @@ export async function getOwnProfile(session: Session) {
   const { name, email, phone, photoUrl, joinedOn, membership } = summary(client, todayIn(session.timezone));
   const { phone: orgPhone, address: orgAddress } = await db.company.findUniqueOrThrow({ where: { id: session.companyId } });
   return {
-    ...(await money(session, client.id)), trainer: client.trainer, goal: client.goal, trainingPlan: client.trainingPlan, pictures: client.files, training: await clientTraining(session, client.id),
-    name, email, phone, photoUrl, joinedOn, membership, subscriptions: history(client), organization: { phone: orgPhone, address: orgAddress },
+    ...(await money(session, client)), visits: await visits(session, client.id), trainer: client.trainer, goal: client.goal, trainingPlan: client.trainingPlan, pictures: client.files, training: await clientTraining(session, client.id),
+    name, email, phone, photoUrl, joinedOn, membership, organization: { phone: orgPhone, address: orgAddress },
   };
 }
 
@@ -157,6 +179,7 @@ export async function getClientStats(session: Session) {
       expiring: inState("EXPIRING").length,
       expired: inState("EXPIRED").length,
       newThisMonth: clients.filter((c) => c.joinedOn.startsWith(month)).length,
+      renewedThisMonth: clients.filter((c) => c.kind === "RENEWAL" && c.lastSignUp && dayIn(c.lastSignUp, session.timezone).startsWith(month)).length,
     },
     expiring: inState("EXPIRING").sort(byEnd).slice(0, 8),
     expired: inState("EXPIRED").sort(byEnd).reverse().slice(0, 8),
@@ -195,15 +218,20 @@ async function addPeriod(tx: Tx, session: Session, clientId: string, input: z.in
   // Lock the client row so two renewals at once can't create overlapping periods.
   await tx.$queryRaw`SELECT "id" FROM "Client" WHERE "id" = ${clientId} FOR UPDATE`;
 
-  const plan = await tx.membershipPlan.findFirst({ where: { id: input.planId, companyId: session.companyId, isActive: true } });
-  if (!plan) throw new ApiError(400, "Choose an active plan");
+  const plan = input.planId ? await tx.membershipPlan.findFirst({ where: { id: input.planId, companyId: session.companyId, isActive: true } }) : null;
+  if (input.planId && !plan) throw new ApiError(400, "Choose an active plan");
+  const months = plan?.durationMonths ?? input.months!;
+  const price = input.price ?? plan!.price;
+  const planName = plan?.name ?? termName(months);
 
   const last = await tx.subscription.findFirst({ where: { clientId }, orderBy: { endDate: "desc" } });
   const today = todayIn(session.timezone);
   const afterLast = last ? addDays(toDay(last.endDate), 1) : today;
   // By default a renewal continues straight after the running period.
   const start = input.startDate ?? (afterLast > today ? afterLast : today);
-  const end = periodEnd(start, plan.durationMonths);
+  const end = input.endDate ?? periodEnd(start, months);
+  if (end < start) throw new ApiError(400, "The expiry date must be after the start date");
+  if (end > periodEnd(start, 60)) throw new ApiError(400, "At most 60 months");
 
   const overlap = await tx.subscription.findFirst({
     where: { clientId, startDate: { lte: toDate(end) }, endDate: { gte: toDate(start) } },
@@ -211,18 +239,24 @@ async function addPeriod(tx: Tx, session: Session, clientId: string, input: z.in
   if (overlap) {
     throw new ApiError(409, `This overlaps a membership running ${toDay(overlap.startDate)} to ${toDay(overlap.endDate)}`);
   }
-  await tx.subscription.create({
+  const created = await tx.subscription.create({
     data: {
       companyId: session.companyId,
       clientId,
-      planId: plan.id,
-      planName: plan.name,
-      price: plan.price,
+      planId: plan?.id ?? null,
+      planName,
+      price,
       startDate: toDate(start),
       endDate: toDate(end),
     },
   });
-  await audit(tx, session, "client.membership.add", clientId, `${plan.name}, ${start} to ${end}`);
+  await audit(tx, session, "client.membership.add", clientId, `${planName}, ${start} to ${end}, ${session.currency} ${price}`);
+  const client = await tx.client.findUniqueOrThrow({ where: { id: clientId }, select: { id: true, userId: true } });
+  await announceMembership(tx, session, client, created, !!last);
+
+  if (!input.payment) return null;
+  if (!session.modules.includes("payments")) throw new ApiError(403, "This module is turned off for this organization");
+  return (await addPayment(tx, session, { ...input.payment, clientId })).id;
 }
 
 const profileData = ({ dateOfBirth, joinedOn, ...rest }: z.infer<typeof profileInput>) => ({
@@ -244,8 +278,8 @@ export async function createClient(session: Session, input: z.infer<typeof creat
       });
       await audit(tx, session, "client.create", client.id, client.name);
       const login = passwordHash ? await attachLogin(tx, session, client, passwordHash) : null;
-      if (subscription) await addPeriod(tx, session, client.id, subscription);
-      return { id: client.id, login };
+      const paymentId = subscription ? await addPeriod(tx, session, client.id, subscription) : null;
+      return { id: client.id, login, paymentId };
     })
     .catch(emailTaken);
 }
@@ -281,11 +315,11 @@ export async function deleteClient(session: Session, id: string) {
 }
 
 export async function addSubscription(session: Session, id: string, input: z.infer<typeof subscriptionInput>) {
-  await db.$transaction(async (tx) => {
+  return db.$transaction(async (tx) => {
     const client = await tx.client.findFirst({ where: { id, companyId: session.companyId } });
     if (!client) throw new ApiError(404, "Client not found");
     if (client.status !== "ACTIVE") throw new ApiError(409, "Reactivate this client first");
-    await addPeriod(tx, session, id, input);
+    return { paymentId: await addPeriod(tx, session, id, input) };
   });
 }
 
@@ -293,6 +327,7 @@ export async function deleteSubscription(session: Session, clientId: string, id:
   await db.$transaction(async (tx) => {
     const { count } = await tx.subscription.deleteMany({ where: { id, clientId, companyId: session.companyId } });
     if (!count) throw new ApiError(404, "Membership not found");
+    await tx.notice.deleteMany({ where: { companyId: session.companyId, clientId, key: `${id}:start` } });
     await audit(tx, session, "client.membership.delete", clientId);
   });
 }

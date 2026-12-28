@@ -1,15 +1,26 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type ButtonHTMLAttributes, type FormEvent, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
-import { Check, Eye, EyeOff, X } from "lucide-react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ButtonHTMLAttributes, type FormEvent, type InputHTMLAttributes, type ReactNode, type Ref, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
+import { CalendarDays, Check, Eye, EyeOff, X } from "lucide-react";
 import { priorities, type Priority } from "../../../shared/config";
+import { parseDay } from "../../../shared/dates";
 import { errorText } from "../api";
 import { language, locale, t } from "../i18n";
-import type { Membership } from "../types";
+import type { Kind, Membership, Period } from "../types";
 
 export const cn = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(" ");
 export const money = (amount: number, currency: string) => `${currency} ${amount.toLocaleString("en-US")}`;
-export const day = (value: string | null) =>
-  value ? new Date(`${value.slice(0, 10)}T00:00:00Z`).toLocaleDateString(locale, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : "–";
+const monthName = new Intl.DateTimeFormat(language === "en" ? "en-US" : locale, { month: "short", timeZone: "UTC" });
+/** 25-Dec-2026, the way dates are written everywhere in the portal. */
+export function day(value: string | null) {
+  if (!value) return "–";
+  const [y, m, d] = value.slice(0, 10).split("-");
+  return `${d}-${monthName.format(new Date(Date.UTC(+y, +m - 1, 1)))}-${y}`;
+}
 export const months = (n: number) => (n === 1 ? t("1 month") : t("{n} months", { n }));
+/** "Monthly", "3 months" and "1 year" in the chosen language; other plans keep the name they were given. */
+export function planLabel(name: string) {
+  const n = /^(\d+) months$/.exec(name)?.[1];
+  return n ? months(Number(n)) : name === "Monthly" ? t("Monthly") : name === "1 year" ? t("1 year") : name;
+}
 
 const variants = {
   primary: "bg-brand text-silk shadow-[0_8px_22px_-10px_rgb(203_63_48/0.8)] enabled:hover:-translate-y-px enabled:hover:bg-brand-dark",
@@ -78,9 +89,39 @@ export function Field({ label, hint, className, children }: { label: string; hin
     </label>
   );
 }
-export const Input = ({ className, ...rest }: InputHTMLAttributes<HTMLInputElement>) => <input className={cn(field, className)} {...rest} />;
+export const Input = ({ className, ...rest }: InputHTMLAttributes<HTMLInputElement> & { ref?: Ref<HTMLInputElement> }) => <input className={cn(field, className)} {...rest} />;
 export const Select = ({ className, ...rest }: SelectHTMLAttributes<HTMLSelectElement>) => <select className={cn(field, className)} {...rest} />;
 export const Textarea = ({ className, ...rest }: TextareaHTMLAttributes<HTMLTextAreaElement>) => <textarea rows={3} className={cn(field, className)} {...rest} />;
+
+const monthNames = Array.from({ length: 12 }, (_, i) => monthName.format(new Date(Date.UTC(2026, i, 1))));
+type DateProps = { name?: string; value?: string; defaultValue?: string; onChange?: (day: string) => void; min?: string; max?: string; required?: boolean; className?: string; "aria-label"?: string };
+/** Shows and reads 25-Dec-2026 on every device; the button opens the calendar. Gives "YYYY-MM-DD", or "" when empty. */
+export function DateInput({ name, value, defaultValue = "", onChange, min, max, required, className, ...rest }: DateProps) {
+  const [own, setOwn] = useState(defaultValue);
+  const current = value ?? own;
+  const [typing, setTyping] = useState<string | null>(null);
+  const field = useRef<HTMLInputElement>(null);
+  const calendar = useRef<HTMLInputElement>(null);
+  const typed = typing === null ? current : typing.trim() ? parseDay(typing, monthNames) : "";
+  const problem = typed === null ? t("Enter a date like {example}", { example: day("2026-12-25") })
+    : typed && min && typed < min ? t("Choose {day} or later", { day: day(min) })
+    : typed && max && typed > max ? t("Choose {day} or earlier", { day: day(max) }) : "";
+  useEffect(() => field.current?.setCustomValidity(problem), [problem]);
+  const set = (next: string) => { setOwn(next); if (next !== current) onChange?.(next); };
+  return (
+    <span className={cn("relative block", className)}>
+      <Input
+        ref={field} type="text" autoComplete="off" required={required} placeholder={t("Day-Month-Year")} className="pe-11" {...rest}
+        value={typing ?? (current ? day(current) : "")}
+        onChange={(e) => { setTyping(e.target.value); const next = e.target.value.trim() ? parseDay(e.target.value, monthNames) : ""; if (next !== null) set(next); }}
+        onBlur={() => typed !== null && setTyping(null)}
+      />
+      {name && <input type="hidden" name={name} value={current} />}
+      <input ref={calendar} type="date" tabIndex={-1} aria-hidden value={current} min={min} max={max} onChange={(e) => { setTyping(null); set(e.target.value); }} className="pointer-events-none absolute bottom-0 end-3 h-px w-px opacity-0" />
+      <button type="button" aria-label={t("Open the calendar")} onClick={() => calendar.current?.showPicker()} className="absolute inset-y-0 end-0 grid w-10 place-items-center text-muted hover:text-brand"><CalendarDays size={17} /></button>
+    </span>
+  );
+}
 
 export function PasswordInput(props: InputHTMLAttributes<HTMLInputElement>) {
   const [shown, setShown] = useState(false);
@@ -207,6 +248,8 @@ export const Badge = ({ tone = "grey", children }: { tone?: Tone; children: Reac
   <span className={cn("inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold", tones[tone])}>{children}</span>
 );
 export const StateBadge = ({ state }: { state: Membership["state"] }) => <Badge tone={states[state][1]}>{states[state][0]}</Badge>;
+/** A first membership, or a client who came back. */
+export const KindBadge = ({ kind }: { kind: Kind | null | undefined }) => (kind ? <Badge tone={kind === "NEW" ? "blue" : "green"}>{kind === "NEW" ? t("New") : t("Renewal")}</Badge> : null);
 const priorityTones = { LOW: "grey", MEDIUM: "blue", HIGH: "gold", URGENT: "red" } as const;
 export const PriorityBadge = ({ value }: { value: Priority }) => <Badge tone={priorityTones[value]}>{t(priorities[value])}</Badge>;
 
@@ -266,19 +309,24 @@ export function Toasts() {
   );
 }
 
-export function History({ periods, currency, onDelete }: { periods: { id: string; planName: string; price: number; startDate: string; endDate: string }[]; currency: string; onDelete?: (id: string) => void }) {
+const periodStates = { ACTIVE: [t("Running"), "green"], UPCOMING: [t("Starts later"), "blue"], ENDED: [t("Ended"), "grey"] } as const;
+
+/** Every membership with its dates, and what was paid for it. */
+export function History({ periods, currency, onDelete }: { periods: Period[]; currency: string; onDelete?: (id: string) => void }) {
   if (!periods.length) return <Empty>{t("No memberships yet.")}</Empty>;
   return (
     <ul className="divide-y divide-line">
       {periods.map((p) => (
-        <li key={p.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-3 text-sm">
-          <div>
-            <div className="font-medium">{p.planName}</div>
+        <li key={p.id} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-3 text-sm">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2 font-medium">{planLabel(p.planName)} <KindBadge kind={p.kind} /> <Badge tone={periodStates[p.state][1]}>{periodStates[p.state][0]}</Badge></div>
             <div className="text-muted">{t("{startDate} to {endDate}", { startDate: day(p.startDate), endDate: day(p.endDate) })}</div>
           </div>
-          <div className="flex items-center gap-3">
-            <span className="tabular-nums">{money(p.price, currency)}</span>
-            {onDelete && <button type="button" className="text-sm font-medium text-red-700 hover:underline" onClick={() => onDelete(p.id)}>{t("Remove")}</button>}
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-1 tabular-nums">
+            <span><span className="text-muted">{t("Price")}</span> {money(p.price, currency)}</span>
+            {p.paid !== null && <span><span className="text-muted">{t("Paid")}</span> {minor(p.paid, currency)}</span>}
+            {p.due !== null && (p.due > 0 ? <span className="font-semibold text-red-800">{t("Left to pay")} {minor(p.due, currency)}</span> : <Badge tone="green">{t("Fully paid")}</Badge>)}
+            {onDelete && <button type="button" className="font-medium text-red-700 hover:underline" onClick={() => onDelete(p.id)}>{t("Remove")}</button>}
           </div>
         </li>
       ))}

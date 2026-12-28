@@ -66,7 +66,7 @@ export async function createOrganization(session: Session, input: z.infer<typeof
 
 export async function updateOrganization(session: Session, input: z.infer<typeof organizationInput>) {
   const local = localSettings(input.country);
-  if (local.currency !== session.currency && (await db.payment.count({ where: { companyId: session.companyId } }))) {
+  if (local.currency !== session.currency && ((await db.payment.count({ where: { companyId: session.companyId } })) || (await db.creditEntry.count({ where: { companyId: session.companyId } })))) {
     throw new ApiError(409, "The country can't change after payments were recorded, because their currency would change");
   }
   await db.$transaction([

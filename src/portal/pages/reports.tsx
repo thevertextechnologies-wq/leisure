@@ -6,7 +6,7 @@ import { Card, Empty, PageLoading, minor, PageHeader } from "../components/ui";
 import type { Me } from "../types";
 
 type Reports = {
-  months: { month: string; amount: number; vat: number; joined: number }[];
+  months: { month: string; amount: number; vat: number; joined: number; renewed: number }[];
   methods: { method: keyof typeof paymentMethods; amount: number }[];
   hours: { hour: number; count: number }[];
   visits: number; visitors: number; visitDays: number;
@@ -52,6 +52,7 @@ export function ReportsPage({ me }: { me: Me }) {
           </Card>
         )}
         <Card title={t("New clients per month")}><BarTable head={[t("Month"), t("New clients")]} rows={data.months.map((m) => ({ label: monthName(m.month), value: m.joined, text: String(m.joined) }))} /></Card>
+        <Card title={t("Renewals per month")}><BarTable head={[t("Month"), t("Renewals")]} rows={data.months.map((m) => ({ label: monthName(m.month), value: m.renewed, text: String(m.renewed) }))} /></Card>
       </div>
     </>
   );

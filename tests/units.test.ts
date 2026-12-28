@@ -58,3 +58,11 @@ test("new modules are on until somebody turns them off", () => {
   assert.equal(enabledModules([]).length, moduleList.length);
   assert.ok(!enabledModules(["payments", "gone"]).includes("payments"));
 });
+
+test("dates are read the way people type them, day first", async () => {
+  const { parseDay, periodEnd } = await import("../shared/dates.js");
+  for (const text of ["25-Dec-2026", "25/12/2026", "25.12.26", "25 december 2026", "2026-12-25", " 25-dec-26 "]) assert.equal(parseDay(text), "2026-12-25", text);
+  for (const text of ["31-Feb-2026", "12/25/2026", "25-Dec", "hello", "", "25-xyz-2026", "0-Jan-2026"]) assert.equal(parseDay(text), null, text);
+  assert.equal(parseDay("5-جنوری-2027", ["جنوری"]), "2027-01-05");
+  assert.deepEqual([1, 3, 6, 12].map((n) => periodEnd("2026-12-28", n)), ["2027-01-27", "2027-03-27", "2027-06-27", "2027-12-27"]);
+});

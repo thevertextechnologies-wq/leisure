@@ -5,7 +5,7 @@ import { api, errorText, useApi, usePolling } from "../api";
 import { t } from "../i18n";
 import { Attachments, Composer } from "../components/messages";
 import { FILE_TYPES, FileButton, prepareUpload } from "../components/uploads";
-import { Avatar, Badge, Button, Card, Checkbox, cn, ConfirmModal, dateTime, day, Empty, Field, Form, IconBox, Input, Loading, Modal, PageHeader, PageLoading, PriorityBadge, Select, Textarea, TextButton, toast } from "../components/ui";
+import { Avatar, Badge, Button, Card, Checkbox, cn, ConfirmModal, dateTime, day, Empty, Field, Form, IconBox, Input, Loading, Modal, PageHeader, PageLoading, PriorityBadge, Select, Textarea, TextButton, toast, DateInput } from "../components/ui";
 import { Link, navigate } from "../router";
 import type { Attachment, Me, TeamMember } from "../types";
 
@@ -199,7 +199,7 @@ function CardForm({ me, board, list, card, reload, onClose, onChanged, onMove }:
         <div className="grid gap-4 sm:grid-cols-3">
           <Field label={t("List")}><Select value={list?.id} onChange={(e) => onMove(e.target.value)}>{board.lists.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</Select></Field>
           <Field label={t("Priority")}><Select name="priority" defaultValue={card.priority}>{Object.entries(priorities).map(([k, label]) => <option key={k} value={k}>{t(label)}</option>)}</Select></Field>
-          <Field label={t("Due on")}><Input name="dueOn" type="date" defaultValue={card.dueOn ?? ""} /></Field>
+          <Field label={t("Due on")}><DateInput name="dueOn" defaultValue={card.dueOn ?? ""} /></Field>
         </div>
         <fieldset>
           <legend className="text-sm font-medium">{t("Assigned to")}</legend>

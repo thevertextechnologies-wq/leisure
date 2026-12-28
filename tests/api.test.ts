@@ -343,3 +343,82 @@ test("request guards", async () => {
   assert.equal(out.status, 200);
   assert.equal((await call("GET", "/auth/me", { cookie: owner })).status, 401);
 });
+
+test("subscriptions by length: expiry, first payment, credit, renewal, notices", async () => {
+  const owner = (await signIn("owner@test.local", OWNER_PASSWORD)).cookie!; // an earlier test signed the others out
+  await db.rateLimitBucket.deleteMany();
+  const add = (body: object) => call("POST", "/clients", { cookie: owner, body: { name: "Nadia", email: "nadia@test.local", password: "welcome123", ...body } });
+  const before = (await call("GET", "/payments", { cookie: owner })).data.payments.length;
+  // Nothing is saved when one part is wrong.
+  for (const subscription of [{}, { months: 3 }, { months: 0, price: 5 }, { months: 1, price: 300, startDate: today, endDate: addDays(today, -1) }, { months: 1, price: 300, endDate: addDays(today, 4000) }, { months: 1, price: 300, payment: { amount: -1, method: "CASH" } }, { months: 1, price: 300, payment: { amount: 5, method: "CASH", paidOn: addDays(today, 1) } }])
+    assert.equal((await add({ subscription })).status, 400, JSON.stringify(subscription));
+  assert.equal(await db.client.count({ where: { name: "Nadia" } }), 0);
+  assert.equal((await call("GET", "/payments", { cookie: owner })).data.payments.length, before);
+
+  const start = addDays(today, -27);
+  const made = await add({ joinedOn: start, subscription: { months: 1, price: 300, startDate: start, endDate: addDays(today, 3), payment: { amount: 100, method: "CASH" } } });
+  assert.equal(made.status, 200, JSON.stringify(made.data));
+  const { id, paymentId } = made.data;
+  const receipt = (await call("GET", `/payments/${paymentId}/receipt`, { cookie: owner })).data;
+  assert.deepEqual([receipt.amount, receipt.clientId, receipt.taking.plan, receipt.taking.kind, receipt.taking.until, receipt.taking.price, receipt.taking.due, receipt.taking.credit], [10000, id, "Monthly", "NEW", addDays(today, 3), 30000, 20000, 0]);
+  const detail = async () => (await call("GET", `/clients/${id}`, { cookie: owner })).data;
+  let c = await detail();
+  assert.deepEqual([c.kind, c.balance, c.received, c.subscriptions[0].paid, c.subscriptions[0].due, c.next], ["NEW", 20000, 10000, 10000, 20000, { on: addDays(today, 4), amount: 30000 }]);
+  assert.equal(c.membership.endDate, addDays(today, 3));
+
+  // The notice goes to the owner and the member, once, and says it again closer to the end.
+  const nadia = (await signIn("nadia@test.local", "welcome123")).cookie!;
+  await call("POST", "/auth/change-password", { cookie: nadia, body: { currentPassword: "welcome123", newPassword: "nadiapass1" } });
+  const bell = async (cookie: string) => (await call("GET", "/notices", { cookie })).data;
+  const mine = (list: any) => list.notices.filter((n: any) => n.client.id === id);
+  await Promise.all([bell(owner), bell(nadia)]);
+  assert.deepEqual(mine(await bell(owner)).map((n: any) => [n.kind, n.endDate, n.read]), [["EXPIRING", addDays(today, 3), false]]);
+  const own = await bell(nadia);
+  assert.deepEqual([own.unread, own.notices.length, own.notices[0].client.id], [1, 1, id]);
+  assert.equal((await call("POST", "/notices/read", { cookie: nadia })).status, 200);
+  assert.equal((await bell(nadia)).unread, 0);
+  assert.equal(mine(await bell(owner))[0].read, false);
+  await db.subscription.updateMany({ where: { clientId: id }, data: { endDate: new Date(addDays(today, 1)) } });
+  assert.equal((await bell(nadia)).unread, 1);
+  await db.subscription.updateMany({ where: { clientId: id }, data: { endDate: new Date(addDays(today, -1)) } });
+  assert.deepEqual(mine(await bell(owner)).map((n: any) => n.kind), ["EXPIRED"]);
+  await db.subscription.updateMany({ where: { clientId: id }, data: { endDate: new Date(addDays(today, 3)) } });
+
+  // Credit: paid too much, or given by a manager. Dues are paid first.
+  const credit = (body: object, cookie = owner) => call("POST", `/clients/${id}/credits`, { cookie, body });
+  assert.equal((await credit({ amount: 0, reason: "x y" })).status, 400);
+  assert.equal((await credit({ amount: 5 })).status, 400);
+  assert.equal((await credit({ amount: 50, reason: "Gift" }, nadia)).status, 403);
+  await call("POST", "/payments", { cookie: owner, body: { clientId: id, amount: 250, method: "CARD" } });
+  assert.equal((await credit({ amount: 70, reason: "Gift" })).status, 200);
+  assert.equal((await credit({ amount: -20, reason: "Correction" })).status, 200);
+  c = await detail();
+  assert.deepEqual([c.balance, c.subscriptions[0].due, c.credits.map((x: any) => x.amount), c.next.amount], [-10000, 0, [-2000, 7000], 20000]);
+
+  // A renewal continues the next day, uses the credit, and ends the notices.
+  const renewed = await call("POST", `/clients/${id}/subscriptions`, { cookie: owner, body: { months: 3, price: 800, payment: { amount: 200, method: "CASH" } } });
+  assert.equal(renewed.status, 200, JSON.stringify(renewed.data));
+  c = await detail();
+  assert.deepEqual([c.kind, c.subscriptions[0].planName, c.subscriptions[0].kind, c.subscriptions[0].startDate, c.subscriptions[0].endDate, c.subscriptions[0].paid, c.balance], ["RENEWAL", "3 months", "RENEWAL", addDays(today, 4), periodEnd(addDays(today, 4), 3), 30000, 50000]);
+  const second = (await call("GET", `/payments/${renewed.data.paymentId}/receipt`, { cookie: owner })).data.taking;
+  assert.deepEqual([second.plan, second.kind, second.due], ["3 months", "RENEWAL", 50000]);
+  assert.deepEqual(mine(await bell(owner)), []);
+  assert.deepEqual((await bell(nadia)).notices.map((n: any) => n.kind), ["RENEWED"]);
+
+  const { accounts, totals, owing } = (await call("GET", "/payments", { cookie: owner })).data;
+  const row = accounts.find((a: any) => a.id === id);
+  assert.deepEqual([row.period.planName, row.end, row.balance, row.received], ["3 months", periodEnd(addDays(today, 4), 3), 50000, 55000]);
+  assert.equal(totals.due, owing.reduce((n: number, o: any) => n + o.balance, 0));
+  assert.equal((await call("GET", "/reports", { cookie: owner })).data.months.at(-1).renewed, 1);
+  assert.equal((await call("GET", "/dashboard", { cookie: owner })).data.clients.counts.renewedThisMonth, 1);
+  const portal = (await call("GET", "/my/membership", { cookie: nadia })).data;
+  assert.deepEqual([portal.balance, portal.visits.total, portal.subscriptions.length], [50000, 0, 2]);
+
+  // Without the payments module no amounts are shown and none can be taken.
+  await call("PUT", "/organizations/current/modules", { cookie: owner, body: { disabled: ["payments"] } });
+  c = await detail();
+  assert.deepEqual([c.balance, c.subscriptions[0].paid, c.payments, c.credits, c.next], [0, null, [], [], null]);
+  assert.equal((await call("POST", `/clients/${id}/subscriptions`, { cookie: owner, body: { months: 1, price: 1, payment: { amount: 1, method: "CASH" } } })).status, 403);
+  assert.equal((await detail()).subscriptions.length, 2);
+  await call("PUT", "/organizations/current/modules", { cookie: owner, body: { disabled: [] } });
+});

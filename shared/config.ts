@@ -63,6 +63,17 @@ export type Country = keyof typeof countries;
 
 export const paymentMethods = { CASH: "Cash", CARD: "Card", BANK_TRANSFER: "Bank transfer", ONLINE: "Online" } as const;
 
+/** What a client signs up for: a length, with the price saved under "Subscriptions". Other lengths can be typed. */
+export const subscriptionTerms = [
+  { months: 1, name: "Monthly" },
+  { months: 3, name: "3 months" },
+  { months: 6, name: "6 months" },
+  { months: 12, name: "1 year" },
+] as const;
+export const termName = (months: number): string => subscriptionTerms.find((term) => term.months === months)?.name ?? `${months} months`;
+/** Notices start this many days before a membership ends. */
+export const NOTICE_DAYS = 7;
+
 export const ticketCategories = ["General", "Membership", "Payment", "Training", "Equipment", "Cleaning", "Complaint"] as const;
 export const priorities = { LOW: "Low", MEDIUM: "Medium", HIGH: "High", URGENT: "Urgent" } as const;
 export type Priority = keyof typeof priorities;

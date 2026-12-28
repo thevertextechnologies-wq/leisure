@@ -2,7 +2,7 @@ import { useState } from "react";
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { api, errorText, useApi } from "../api";
 import { t } from "../i18n";
-import { Alert, Badge, Button, Card, Checkbox, clock, ConfirmModal, day as formatDay, Empty, Field, Form, Input, Loading, Modal, PageHeader, Select, shiftDay, today, weekday } from "../components/ui";
+import { Alert, Badge, Button, Card, Checkbox, clock, ConfirmModal, day as formatDay, Empty, Field, Form, Input, Loading, Modal, PageHeader, Select, shiftDay, today, weekday, DateInput } from "../components/ui";
 import { MANAGERS } from "../../../shared/config";
 import { LocationField } from "../components/locations";
 import { Link } from "../router";
@@ -79,7 +79,7 @@ export function ClassesPage({ me }: { me: Me }) {
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label={t("Class name")}><Input name="name" required minLength={2} maxLength={80} placeholder={t("Yoga")} /></Field>
               <Field label={t("Trainer")} hint={data.trainers.length ? undefined : t("Add trainers under Staff.")}><Select name="trainerId"><option value="">{t("Not set")}</option>{data.trainers.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</Select></Field>
-              <Field label={t("Date")}><Input name="day" type="date" required min={today(timezone)} defaultValue={from < today(timezone) ? today(timezone) : from} /></Field>
+              <Field label={t("Date")}><DateInput name="day" required min={today(timezone)} defaultValue={from < today(timezone) ? today(timezone) : from} /></Field>
               <Field label={t("Start time")}><Input name="time" type="time" required /></Field>
               <Field label={t("Length in minutes")}><Input name="durationMinutes" type="number" min={10} max={480} required defaultValue={60} /></Field>
               <Field label={t("Places")}><Input name="capacity" type="number" min={1} max={500} required defaultValue={15} /></Field>

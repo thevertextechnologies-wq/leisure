@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight, Dumbbell, Plus, Target } from "lucide-react"
 import { DESK } from "../../../shared/config";
 import { api, useApi } from "../api";
 import { t } from "../i18n";
-import { Avatar, Badge, Button, Card, clock, ConfirmModal, day as formatDay, Empty, Field, Form, Input, Loading, Modal, PageHeader, Select, shiftDay, Textarea, TextButton, today, weekday } from "../components/ui";
+import { Avatar, Badge, Button, Card, clock, ConfirmModal, day as formatDay, Empty, Field, Form, Input, Loading, Modal, PageHeader, Select, shiftDay, Textarea, TextButton, today, weekday, DateInput } from "../components/ui";
 import type { Me, Option, TrainingInfo, TrainingRow } from "../types";
 
 const statuses = { PLANNED: [t("Planned"), "blue"], DONE: [t("Done"), "green"], MISSED: [t("Missed"), "red"] } as const;
@@ -106,7 +106,7 @@ export function SessionModal({ me, session, clientId, clients, trainers, onClose
           {DESK.includes(me.user.role) && <Field label={t("Trainer")}><Select name="trainerId" defaultValue={session?.trainer?.id ?? ""}><option value="">{t("Not set")}</option>{withCurrent(trainers, session?.trainer).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</Select></Field>}
           <Field label={t("Session")}><Input name="title" required minLength={2} maxLength={120} placeholder={t("Upper body")} defaultValue={session?.title} /></Field>
           <Field label={t("Status")}><Select name="status" defaultValue={session?.status ?? "PLANNED"}>{Object.entries(statuses).map(([k, [label]]) => <option key={k} value={k}>{label}</option>)}</Select></Field>
-          <Field label={t("Date")}><Input name="day" type="date" required defaultValue={session?.day ?? today(timezone)} /></Field>
+          <Field label={t("Date")}><DateInput name="day" required defaultValue={session?.day ?? today(timezone)} /></Field>
           <Field label={t("Start time")}><Input name="time" type="time" required defaultValue={session ? new Date(session.startsAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: timezone }) : ""} /></Field>
           <Field label={t("Length in minutes")}><Input name="durationMinutes" type="number" min={10} max={480} required defaultValue={session?.durationMinutes ?? 60} /></Field>
           <Field label={t("Client's weight in kg")} hint={t("Optional, to follow progress.")}><Input name="weightKg" type="number" min={20} max={400} step={0.1} defaultValue={session?.weightKg ?? ""} /></Field>

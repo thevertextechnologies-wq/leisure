@@ -21,6 +21,18 @@ export async function listCheckIns(session: Session, dayParam: string | null) {
   return { day, visits: rows.map((r) => ({ id: r.id, at: r.checkedInAt, location: r.location?.name ?? null, client: r.client })) };
 }
 
+/** A client's own attendance, for their profile. */
+export async function recentVisits(session: Session, clientId: string) {
+  const where = { clientId, companyId: session.companyId };
+  const { gte, lt } = monthRange(null, session.timezone);
+  const [total, month, latest] = await Promise.all([
+    db.checkIn.count({ where }),
+    db.checkIn.count({ where: { ...where, checkedInAt: { gte, lt } } }),
+    db.checkIn.findMany({ where, select: { id: true, checkedInAt: true, location: { select: { name: true } } }, orderBy: { checkedInAt: "desc" }, take: 10 }),
+  ]);
+  return { total, month, latest: latest.map((v) => ({ id: v.id, at: v.checkedInAt, location: v.location?.name ?? null })) };
+}
+
 const LATEST_VISITS = 200;
 
 /** One month: how often every client came, and the latest visits of everyone or of one client. */

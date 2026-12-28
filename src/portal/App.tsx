@@ -120,12 +120,12 @@ function Portal({ me, reload }: { me: Me; reload: () => void }) {
   const pages: Record<string, () => React.ReactNode> = {
     dashboard: () => <DashboardPage me={me} onAddClient={() => setAdding(true)} />,
     membership: () => <MyMembershipPage me={me} />,
-    clients: () => id ? <ClientPage key={id} me={me} id={id} onCredentials={setCredentials} /> : <ClientsPage onAdd={() => setAdding(true)} />,
+    clients: () => id ? <ClientPage key={id} me={me} id={id} onCredentials={setCredentials} /> : <ClientsPage me={me} onAdd={() => setAdding(true)} />,
     checkins: () => <CheckInsPage me={me} />,
     training: () => <TrainingPage me={me} />,
     classes: () => isClient ? <MyClassesPage me={me} /> : <ClassesPage me={me} />,
     plans: () => <PlansPage me={me} />,
-    payments: () => id ? <ReceiptPage id={id} /> : <PaymentsPage me={me} />,
+    payments: () => id ? <ReceiptPage me={me} id={id} /> : <PaymentsPage me={me} />,
     boards: () => id ? <BoardPage key={id} me={me} id={id} /> : <BoardsPage me={me} />,
     chat: () => <ChatPage me={me} roomId={id} />,
     tickets: () => <TicketsPage me={me} openId={id} />,
@@ -146,7 +146,7 @@ function Portal({ me, reload }: { me: Me; reload: () => void }) {
       <Suspense fallback={<PageLoading />}>{page}</Suspense>
       {!page && (path !== "/" && <div className="py-16 text-center"><h1 className="text-xl font-bold">{t("Page not found")}</h1><Button className="mt-4" onClick={() => navigate(home)}>{t("Go to the start page")}</Button></div>)}
       <Suspense>
-      {adding && <AddClientModal me={me} onClose={() => setAdding(false)} onCreated={(clientId, c) => { setAdding(false); setCredentials(c); navigate(`/clients/${clientId}`); }} />}
+      {adding && <AddClientModal me={me} onClose={() => setAdding(false)} onCreated={(clientId, c, paymentId) => { setAdding(false); setCredentials(c); navigate(paymentId ? `/payments/${paymentId}` : `/clients/${clientId}`); }} />}
       {credentials && <CredentialsModal credentials={credentials} onClose={() => setCredentials(null)} />}
       </Suspense>
     </Shell>

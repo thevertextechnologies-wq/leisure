@@ -5,7 +5,7 @@ import { useApi, usePolling } from "../api";
 import { locale, t, tServer } from "../i18n";
 import { BriefCard } from "../components/assistant";
 import { DayChart, BarTable } from "../components/charts";
-import { Avatar, Button, buttonClass, Card, clock, cn, CountUp, dateTime, day, Empty, IconBox, PageLoading, PriorityBadge, weekday, type Tone } from "../components/ui";
+import { Avatar, Button, buttonClass, Card, clock, cn, CountUp, dateTime, day, Empty, IconBox, KindBadge, PageLoading, PriorityBadge, weekday, type Tone } from "../components/ui";
 import { Link } from "../router";
 import type { ClientRow, Me, Option } from "../types";
 
@@ -13,7 +13,7 @@ type Entry = { id: string; startsAt: string; day: string };
 type Dashboard = {
   myClients: { id: string; name: string; photoUrl: string | null; goal: string | null; next: string | null }[] | null;
   trainers: { id: string; name: string; clients: string[]; sessions: number }[] | null;
-  clients: { counts: { clients: number; running: number; expiring: number; expired: number; newThisMonth: number }; expiring: ClientRow[]; expired: ClientRow[]; recent: ClientRow[] } | null;
+  clients: { counts: { clients: number; running: number; expiring: number; expired: number; newThisMonth: number; renewedThisMonth: number }; expiring: ClientRow[]; expired: ClientRow[]; recent: ClientRow[] } | null;
   visits: { today: number; trend: { day: string; count: number }[]; places: { name: string; count: number }[]; arrivals: { at: string; person: string; place: string | null }[] } | null;
   income: { month: number; previous: number } | null;
   classes: (Entry & { name: string; capacity: number; clients: Option[]; trainer: Option | null })[] | null;
@@ -79,7 +79,7 @@ export function DashboardPage({ me, onAddClient }: { me: Me; onAddClient: () => 
 
       {(clients || income) && (
         <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-          {clients && <><Tile label={t("Active clients")} icon={<Users size={18} />} tone="blue" delay={60} note={t("{n} joined this month", { n: clients.counts.newThisMonth })}><CountUp value={clients.counts.clients} /></Tile>
+          {clients && <><Tile label={t("Active clients")} icon={<Users size={18} />} tone="blue" delay={60} note={t("{n} new, {n2} renewed this month", { n: clients.counts.newThisMonth, n2: clients.counts.renewedThisMonth })}><CountUp value={clients.counts.clients} /></Tile>
           <Tile label={t("Running memberships")} icon={<HeartPulse size={18} />} tone="green" delay={120} note={t("{n} expired", { n: clients.counts.expired })}><CountUp value={clients.counts.running} /></Tile></>}
           {visits && <Tile label={t("Visits today")} icon={<ScanLine size={18} />} tone="gold" delay={180} note={t("{n} in 7 days", { n: visits.trend.reduce((a, d) => a + d.count, 0) })}><CountUp value={visits.today} /></Tile>}
           {income ? <Tile label={t("Income this month")} icon={<Wallet size={18} />} tone="red" delay={240} note={change === null ? t("No income in the same days last month") : t(change >= 0 ? "Up {n}% on the same days last month" : "Down {n}% on the same days last month", { n: Math.abs(change) })}><CountUp value={income.month / 100} format={(n) => `${currency} ${Math.round(n).toLocaleString("en-US")}`} /></Tile>
@@ -195,7 +195,7 @@ function ClientList({ title, rows, empty, joined, delay }: { title: string; rows
             <li key={c.id}>
               <Link href={`/clients/${c.id}`} className="flex min-h-12 items-center gap-3 rounded-2xl px-2 text-sm hover:bg-gold-soft">
                 <Avatar name={c.name} url={c.photoUrl} size="size-8" /><span className="min-w-0 flex-1 truncate font-medium">{c.name}</span>
-                <span className="shrink-0 text-muted">{day(joined ? c.joinedOn : c.membership.endDate)}</span>
+                <KindBadge kind={joined ? c.kind : null} /><span className="shrink-0 text-muted">{day(joined ? c.joinedOn : c.membership.endDate)}</span>
               </Link>
             </li>
           ))}

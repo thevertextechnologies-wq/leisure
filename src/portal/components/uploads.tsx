@@ -7,11 +7,11 @@ import { Alert, Avatar, Button, Card, ConfirmModal, day, Empty } from "./ui";
 
 const MAX_BYTES = 4 * 1024 * 1024;
 
-const IMAGE_TYPES = "image/jpeg,image/png,image/webp";
+export const IMAGE_TYPES = "image/jpeg,image/png,image/webp";
 export const FILE_TYPES = `application/pdf,${IMAGE_TYPES}`;
 
 /** Shrinks a photo before upload: phone pictures go from megabytes to a few hundred KB. */
-async function shrinkImage(file: File, size = 800): Promise<Blob> {
+export async function shrinkImage(file: File, size = 800): Promise<Blob> {
   const image = await createImageBitmap(file).catch(() => {
     throw new Error(t("This image can't be read. Choose a JPG, PNG or WebP."));
   });

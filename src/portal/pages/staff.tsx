@@ -4,7 +4,7 @@ import { gymJobs, roleLabels, roleRank, staffRoles, type Role } from "../../../s
 import { api, useApi } from "../api";
 import { t } from "../i18n";
 import { LocationField } from "../components/locations";
-import { Avatar, Badge, Button, Card, Checkbox, cn, ConfirmModal, dateTime, day, Empty, Field, Form, Input, Loading, Modal, PageHeader, Select, shiftDay, Textarea, today } from "../components/ui";
+import { Avatar, Badge, Button, Card, Checkbox, cn, ConfirmModal, dateTime, day, Empty, Field, Form, Input, Loading, Modal, PageHeader, Select, shiftDay, Textarea, today, DateInput } from "../components/ui";
 import type { Me } from "../types";
 import { NewPassword, type Credentials } from "./client-forms";
 
@@ -116,8 +116,8 @@ function StaffModal({ me, staff, onClose, onSaved }: { me: Me; staff: Staff | nu
           <LocationField value={staff?.locationId} />
           <Field label={t("Shift starts")} hint={t("Clocking in more than 10 minutes later is marked as late.")}><Input name="shiftStart" type="time" defaultValue={staff?.shiftStart ?? ""} /></Field>
           <Field label={t("Shift ends")}><Input name="shiftEnd" type="time" defaultValue={staff?.shiftEnd ?? ""} /></Field>
-          <Field label={t("Joined on")}><Input name="joinedOn" type="date" defaultValue={staff?.joinedOn ?? ""} /></Field>
-          {documents.map(([key, label]) => <Field key={key} label={t("{label} expires on", { label })}><Input name={key} type="date" defaultValue={staff?.[key] ?? ""} /></Field>)}
+          <Field label={t("Joined on")}><DateInput name="joinedOn" defaultValue={staff?.joinedOn ?? ""} /></Field>
+          {documents.map(([key, label]) => <Field key={key} label={t("{label} expires on", { label })}><DateInput name={key} defaultValue={staff?.[key] ?? ""} /></Field>)}
           <Field label={t("Notes")} className="sm:col-span-2"><Textarea name="notes" maxLength={2000} defaultValue={staff?.notes ?? ""} /></Field>
         </div>
         <Checkbox name="isTrainer" label={t("Trainer: can be chosen for classes")} defaultChecked={staff?.isTrainer} />

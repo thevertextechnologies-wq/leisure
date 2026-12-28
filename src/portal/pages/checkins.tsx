@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { api, errorText, RequestError, useApi } from "../api";
 import { t } from "../i18n";
-import { Alert, Avatar, Button, Card, clock, ConfirmModal, Empty, Field, Input, Loading, PageHeader, Select, StateBadge, today } from "../components/ui";
+import { Alert, Avatar, Button, Card, clock, ConfirmModal, Empty, Field, Input, Loading, PageHeader, Select, StateBadge, today, DateInput } from "../components/ui";
 import { useLocations } from "../components/locations";
 import type { ClientRow, Me } from "../types";
 
@@ -59,7 +59,7 @@ export function CheckInsPage({ me }: { me: Me }) {
           </ul>
           {q && clients.data && !found.length && <Empty>{t("No active client matches.")}</Empty>}
         </Card>
-        <Card title={visits.data ? t("Visits ({n})", { n: visits.data.visits.length }) : t("Visits")} action={<Input aria-label={t("Day")} type="date" required value={day} onChange={(e) => e.target.value && setDay(e.target.value)} className="mt-0! w-auto!" />}>
+        <Card title={visits.data ? t("Visits ({n})", { n: visits.data.visits.length }) : t("Visits")} action={<DateInput aria-label={t("Day")} required value={day} onChange={(next) => next && setDay(next)} className="-mt-1.5 w-44" />}>
           {!visits.data ? <Loading error={visits.error} /> : !visits.data.visits.length ? <Empty>{t("No visits on this day.")}</Empty> : (
             <ul className="divide-y divide-line">
               {visits.data.visits.map((v) => (

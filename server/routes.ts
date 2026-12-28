@@ -20,6 +20,8 @@ import * as files from "./modules/files.js";
 import * as orgs from "./modules/organizations.js";
 import * as payments from "./modules/payments.js";
 import * as plans from "./modules/plans.js";
+import { addCredit, creditInput } from "./modules/accounts.js";
+import { listNotices, readNotices } from "./modules/notices.js";
 import { aiReady } from "./ai.js";
 import * as assistant from "./modules/assistant.js";
 import { getReports } from "./modules/reports.js";
@@ -123,6 +125,8 @@ export const routes: Route[] = [
   { method: "PUT", pattern: "/auth/photo", access: "any", handle: async ({ session, file }) => files.setOwnPhoto(session, await file()) },
   { method: "DELETE", pattern: "/auth/photo", access: "any", handle: ({ session }) => files.setOwnPhoto(session, null) },
   { method: "GET", pattern: "/badges", access: TEAM, handle: ({ session }) => getBadges(session) },
+  { method: "GET", pattern: "/notices", access: "any", handle: ({ session }) => listNotices(session) },
+  { method: "POST", pattern: "/notices/read", access: "any", handle: ({ session }) => readNotices(session) },
   { method: "GET", pattern: "/attachments/:id", access: "any", handle: ({ session, params }) => openAttachment(session, params.id) },
 
   // Organizations
@@ -166,6 +170,8 @@ export const routes: Route[] = [
   { method: "POST", pattern: "/payments", module: "payments", access: MONEY, handle: async ({ session, body }) => payments.createPayment(session, payments.paymentInput.parse(await body())) },
   { method: "DELETE", pattern: "/payments/:id", module: "payments", access: MANAGERS, handle: ({ session, params }) => payments.voidPayment(session, params.id) },
   { method: "GET", pattern: "/payments/:id/receipt", module: "payments", access: MONEY_OR_CLIENT, handle: ({ session, params }) => payments.getReceipt(session, params.id) },
+
+  { method: "POST", pattern: "/clients/:id/credits", module: "payments", access: MANAGERS, handle: async ({ session, params, body }) => addCredit(session, params.id, creditInput.parse(await body())) },
 
   // Check-ins
   { method: "GET", pattern: "/checkins", module: "checkins", access: DESK, handle: ({ req, session }) => checkins.listCheckIns(session, query(req, "day")) },

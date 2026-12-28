@@ -20,7 +20,13 @@ attendance with location, staff, reports and the AI assistant. The owner can tur
 
 - **Attendance**: the team has shifts and clocks in and out; clients only check in. Both work only within the radius of a
   location (Settings, 75 m or about 100 steps by default).
-- **Payments** are only recorded, there is no payment gateway. The receipt keeps the client's plan, trainer and training of that day.
+- **Subscriptions** are lengths (monthly, 3 months, 6 months, 1 year or any other), each with a usual price. The expiry follows
+  from the start date and can be changed. A renewal continues the day after the current membership.
+- **Payments** are only recorded, there is no payment gateway. Money and credit pay the oldest membership first; the rest is
+  credit for the next renewal (`server/modules/accounts.ts`). The receipt voucher keeps the client's plan, trainer and training of that day.
+- **Notices**: 7, 3 and 1 days before a membership ends, and after it, the front desk and the client see it under the bell.
+  They are brought up to date when a bell looks for news, so no scheduled job is needed. No email or SMS is sent; the
+  WhatsApp button opens a ready message.
 - **App tour** opens at the first sign-in, and again from the profile menu.
 
 ## Run locally

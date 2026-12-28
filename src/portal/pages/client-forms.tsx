@@ -1,22 +1,24 @@
-import { useState } from "react";
-import { Copy, RefreshCw } from "lucide-react";
-import { api, useApi } from "../api";
+import { useEffect, useState } from "react";
+import { Camera, Copy, RefreshCw } from "lucide-react";
+import { api, errorText } from "../api";
 import { t } from "../i18n";
 import { LocationField } from "../components/locations";
-import { Button, Field, Form, generatePassword, Input, Modal, money, months, Select, Textarea } from "../components/ui";
-import type { ClientDetail, Me, Plan } from "../types";
+import { renewalStart, SubscriptionFields, subscriptionBody } from "../components/subscription";
+import { FileButton, IMAGE_TYPES, shrinkImage } from "../components/uploads";
+import { Button, DateInput, Field, Form, generatePassword, Input, Modal, Select, Textarea, toast, today } from "../components/ui";
+import type { ClientDetail, Me } from "../types";
 
 export type Credentials = { email: string; password: string; result: "created" | "reset" | "linked" };
 
-function ProfileFields({ client, emailRequired }: { client?: ClientDetail; emailRequired: boolean }) {
+function ProfileFields({ client, emailRequired, joined, onJoined }: { client?: ClientDetail; emailRequired: boolean; joined?: string; onJoined?: (day: string) => void }) {
   return (
     <div className="grid gap-4 sm:grid-cols-2">
       <Field label={t("Full name")}><Input name="name" required minLength={2} maxLength={120} defaultValue={client?.name} /></Field>
       <Field label={t("Phone")}><Input name="phone" type="tel" maxLength={30} defaultValue={client?.phone ?? ""} /></Field>
       <Field label={emailRequired ? t("Email (used to sign in)") : t("Email")}><Input name="email" type="email" required={emailRequired} defaultValue={client?.email ?? ""} /></Field>
       <Field label={t("Gender")}><Select name="gender" defaultValue={client?.gender ?? ""}><option value="">{t("Not set")}</option><option>{t("Male")}</option><option>{t("Female")}</option><option>{t("Other")}</option></Select></Field>
-      <Field label={t("Date of birth")}><Input name="dateOfBirth" type="date" defaultValue={client?.dateOfBirth ?? ""} /></Field>
-      <Field label={t("Joined on")} hint={client ? undefined : t("Empty means today.")}><Input name="joinedOn" type="date" defaultValue={client?.joinedOn ?? ""} /></Field>
+      <Field label={t("Date of birth")}><DateInput name="dateOfBirth" defaultValue={client?.dateOfBirth ?? ""} /></Field>
+      <Field label={t("Joined on")}><DateInput name="joinedOn" required defaultValue={client?.joinedOn} value={joined} onChange={onJoined} /></Field>
       <Field label={t("Address")}><Input name="address" maxLength={300} defaultValue={client?.address ?? ""} /></Field>
       <Field label={t("Emergency contact")}><Input name="emergencyContact" maxLength={120} defaultValue={client?.emergencyContact ?? ""} /></Field>
       <LocationField value={client?.locationId} label={t("Home location")} />
@@ -35,40 +37,44 @@ export function NewPassword() {
   );
 }
 
-function PlanFields({ me, optional }: { me: Me; optional?: boolean }) {
-  const { data } = useApi<Plan[]>("/plans");
-  const plans = data?.filter((p) => p.isActive) ?? [];
+/** Chosen here and uploaded once the client is saved. */
+function PhotoField({ file, onPick }: { file: File | null; onPick: (file: File | null) => void }) {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (!file) return setUrl(null);
+    const next = URL.createObjectURL(file);
+    setUrl(next);
+    return () => URL.revokeObjectURL(next);
+  }, [file]);
   return (
-    <div className="grid gap-4 sm:grid-cols-2">
-      <Field label={t("Plan")} hint={data && !plans.length ? t("Add a plan under Membership plans first.") : undefined}>
-        <Select name="planId" required={!optional} defaultValue="">
-          <option value="">{optional ? t("No membership yet") : t("Choose a plan")}</option>
-          {plans.map((p) => <option key={p.id} value={p.id}>{p.name}, {months(p.durationMonths)}, {money(p.price, me.user.currency)}</option>)}
-        </Select>
-      </Field>
-      <Field label={t("Starts on")} hint={optional ? t("Empty means today.") : t("Empty means today, or right after the current membership.")}><Input name="startDate" type="date" /></Field>
+    <div className="flex flex-wrap items-center gap-4">
+      {url ? <img src={url} alt={t("Chosen photo")} className="size-20 rounded-full object-cover" /> : <span aria-hidden className="grid size-20 place-items-center rounded-full bg-gold-soft text-gold-dark"><Camera size={24} /></span>}
+      <FileButton label={file ? t("Change photo") : t("Add photo")} accept={IMAGE_TYPES} busy={false} onPick={onPick} />
+      {file && <Button variant="danger" onClick={() => onPick(null)}>{t("Remove")}</Button>}
     </div>
   );
 }
 
-export function AddClientModal({ me, onClose, onCreated }: { me: Me; onClose: () => void; onCreated: (id: string, credentials: Credentials | null) => void }) {
+export function AddClientModal({ me, onClose, onCreated }: { me: Me; onClose: () => void; onCreated: (id: string, credentials: Credentials | null, paymentId: string | null) => void }) {
   const [login, setLogin] = useState(true);
+  const [photo, setPhoto] = useState<File | null>(null);
+  const [joined, setJoined] = useState(today(me.user.timezone));
   return (
     <Modal title={t("Add client")} onClose={onClose}>
       <Form
         submitLabel={t("Add client")} done={t("Client added")}
         footer={<Button onClick={onClose}>{t("Cancel")}</Button>}
-        onSubmit={async ({ planId, startDate, password, ...profile }) => {
-          const result = await api<{ id: string; login: "created" | "linked" | null }>("POST", "/clients", {
-            ...profile,
-            ...(password ? { password } : {}),
-            ...(planId ? { subscription: { planId, startDate } } : {}),
-          });
-          onCreated(result.id, result.login ? { email: profile.email.trim().toLowerCase(), password, result: result.login } : null);
+        onSubmit={async ({ password, term, months, price, startDate, endDate, paid, method, paidOn, ...profile }) => {
+          const subscription = subscriptionBody({ term, months, price, startDate, endDate, paid, method, paidOn });
+          const result = await api<{ id: string; login: "created" | "linked" | null; paymentId: string | null }>("POST", "/clients", { ...profile, ...(password ? { password } : {}), ...(subscription ? { subscription } : {}) });
+          // The client is saved: a photo that fails can be added on their page.
+          if (photo) await shrinkImage(photo).then((image) => api("PUT", `/clients/${result.id}/photo`, image)).catch((e) => toast(`${t("The photo was not saved.")} ${errorText(e)}`, true));
+          onCreated(result.id, result.login ? { email: profile.email.trim().toLowerCase(), password, result: result.login } : null, result.paymentId);
         }}
       >
-        <ProfileFields emailRequired={login} />
-        <fieldset className="border-t border-line pt-4"><legend className="sr-only">{t("Membership")}</legend><PlanFields me={me} optional /></fieldset>
+        {me.uploads && <PhotoField file={photo} onPick={setPhoto} />}
+        <ProfileFields emailRequired={login} joined={joined} onJoined={setJoined} />
+        <fieldset className="border-t border-line pt-4"><legend className="sr-only">{t("Membership")}</legend><SubscriptionFields me={me} optional start={joined || today(me.user.timezone)} /></fieldset>
         <fieldset className="space-y-4 border-t border-line pt-4">
           <label className="flex min-h-10 items-center gap-3 text-sm font-medium">
             <input type="checkbox" checked={login} onChange={(e) => setLogin(e.target.checked)} className="size-4 accent-brand" /> {t("Create a login for this client")}
@@ -93,11 +99,12 @@ export function EditClientModal({ client, onClose, onSaved }: { client: ClientDe
   );
 }
 
-export function RenewModal({ me, client, onClose, onSaved }: { me: Me; client: ClientDetail; onClose: () => void; onSaved: () => void }) {
+export function RenewModal({ me, client, onClose, onSaved }: { me: Me; client: ClientDetail; onClose: () => void; onSaved: (paymentId: string | null) => void }) {
+  const renewal = client.subscriptions.length > 0;
   return (
-    <Modal title={client.subscriptions.length ? t("Renew membership") : t("Add membership")} onClose={onClose}>
-      <Form submitLabel={t("Save membership")} done={t("Membership saved")} footer={<Button onClick={onClose}>{t("Cancel")}</Button>} onSubmit={async ({ planId, startDate }) => { await api("POST", `/clients/${client.id}/subscriptions`, { planId, startDate }); onSaved(); }}>
-        <PlanFields me={me} />
+    <Modal title={renewal ? t("Renew membership") : t("Add membership")} onClose={onClose}>
+      <Form submitLabel={t("Save membership")} done={t("Membership saved")} footer={<Button onClick={onClose}>{t("Cancel")}</Button>} onSubmit={async (values) => onSaved((await api<{ paymentId: string | null }>("POST", `/clients/${client.id}/subscriptions`, subscriptionBody(values))).paymentId)}>
+        <SubscriptionFields me={me} renewal={renewal} start={renewalStart(client.subscriptions, me.user.timezone)} credit={-client.balance} />
       </Form>
     </Modal>
   );
