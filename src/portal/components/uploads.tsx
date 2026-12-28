@@ -1,9 +1,9 @@
-import { useRef, useState, type ReactNode } from "react";
-import { FileText, ImagePlus, Upload, X } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Camera, FileText, ImagePlus, SwitchCamera, Upload, X } from "lucide-react";
 import { api, errorText } from "../api";
 import { t } from "../i18n";
 import type { StoredFile } from "../types";
-import { Alert, Avatar, Button, Card, ConfirmModal, day, Empty } from "./ui";
+import { Alert, Avatar, Button, Card, cn, ConfirmModal, day, Empty, Modal } from "./ui";
 
 const MAX_BYTES = 4 * 1024 * 1024;
 
@@ -33,12 +33,12 @@ export async function prepareUpload(file: File) {
   return file;
 }
 
-export function FileButton({ label, accept, busy, onPick, icon }: { icon?: ReactNode; label: string; accept: string; busy: boolean; onPick: (file: File) => void }) {
+export function FileButton({ label, accept, busy, onPick, icon, capture }: { icon?: ReactNode; capture?: boolean; label: string; accept: string; busy: boolean; onPick: (file: File) => void }) {
   const input = useRef<HTMLInputElement>(null);
   return (
     <>
       <input
-        ref={input} type="file" accept={accept} hidden aria-label={label}
+        ref={input} type="file" accept={accept} capture={capture ? "user" : undefined} hidden aria-label={label}
         onChange={(e) => {
           const file = e.target.files?.[0];
           e.target.value = ""; // picking the same file again must work
@@ -70,16 +70,86 @@ function useAction(onChanged: () => void) {
   return { busy, error, run };
 }
 
+/** Takes a picture with the camera of this phone or computer. Where the page can't use it, the phone's own camera app opens. */
+function CameraModal({ onClose, onTake }: { onClose: () => void; onTake: (file: File) => void }) {
+  const video = useRef<HTMLVideoElement>(null);
+  const [front, setFront] = useState(true);
+  const [several, setSeveral] = useState(false);
+  const [ready, setReady] = useState(false);
+  const [error, setError] = useState("");
+  const [shot, setShot] = useState<{ file: File; url: string } | null>(null);
+  useEffect(() => {
+    let stream: MediaStream | undefined;
+    let closed = false;
+    const stop = () => stream?.getTracks().forEach((track) => track.stop());
+    setReady(false);
+    setError("");
+    (async () => {
+      try {
+        if (!navigator.mediaDevices) throw new Error("no camera");
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: front ? "user" : "environment", width: { ideal: 1280 }, height: { ideal: 1280 } } });
+        if (closed) return stop();
+        video.current!.srcObject = stream;
+        await video.current!.play();
+        setReady(true);
+        setSeveral((await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "videoinput").length > 1);
+      } catch (e) {
+        if (closed) return;
+        const name = e instanceof DOMException ? e.name : "";
+        setError(name === "NotAllowedError" ? t("The camera is blocked. Allow it for this site in your browser, then try again.") : name === "NotReadableError" ? t("Another app is using the camera. Close it and try again.") : t("No camera was found on this device."));
+      }
+    })();
+    return () => { closed = true; stop(); };
+  }, [front]);
+  useEffect(() => () => { if (shot) URL.revokeObjectURL(shot.url); }, [shot]);
+  const take = () => {
+    const source = video.current!;
+    // A square from the middle, as the picture is shown in a circle.
+    const size = Math.min(source.videoWidth, source.videoHeight);
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = size;
+    const pen = canvas.getContext("2d")!;
+    // The preview of the front camera is a mirror; the picture is saved the same way it was seen.
+    if (front) { pen.translate(size, 0); pen.scale(-1, 1); }
+    pen.drawImage(source, (source.videoWidth - size) / 2, (source.videoHeight - size) / 2, size, size, 0, 0, size, size);
+    canvas.toBlob((blob) => blob && setShot({ file: new File([blob], "camera.jpg", { type: "image/jpeg" }), url: URL.createObjectURL(blob) }), "image/jpeg", 0.92);
+  };
+  return (
+    <Modal title={t("Take a photo")} onClose={onClose}>
+      {error ? (
+        <div className="space-y-4"><Alert>{error}</Alert><FileButton capture label={t("Open the camera app")} accept={IMAGE_TYPES} busy={false} onPick={onTake} /></div>
+      ) : (
+        <>
+          <div className="relative mx-auto aspect-square w-full max-w-[min(24rem,58dvh)] overflow-hidden rounded-3xl bg-navy">
+            <video ref={video} muted playsInline aria-label={t("Camera")} className={cn("size-full object-cover", front && "-scale-x-100")} />
+            {shot && <img src={shot.url} alt={t("Your picture")} className="absolute inset-0 size-full object-cover" />}
+            {!shot && <span aria-hidden className="pointer-events-none absolute inset-4 rounded-full border-2 border-dashed border-gold/80" />}
+            {!ready && <p role="status" className="absolute inset-0 grid place-items-center p-6 text-center text-sm text-silk">{t("Starting the camera…")}</p>}
+          </div>
+          <div className="mt-5 flex flex-wrap justify-center gap-2">
+            {shot ? <><Button onClick={() => setShot(null)}>{t("Take again")}</Button><Button variant="primary" onClick={() => onTake(shot.file)}>{t("Use this photo")}</Button></>
+              : <>{several && <Button onClick={() => setFront(!front)}><SwitchCamera size={16} /> {t("Switch camera")}</Button>}<Button variant="primary" disabled={!ready} onClick={take}><Camera size={16} /> {t("Take photo")}</Button></>}
+          </div>
+        </>
+      )}
+    </Modal>
+  );
+}
+
 export function ImageUpload({ label, name, url, path, fit, onChanged }: { label: "photo" | "logo"; name: string; url: string | null; path: string; fit?: "fill" | "fit"; onChanged: () => void }) {
   const { busy, error, run } = useAction(onChanged);
+  const [camera, setCamera] = useState(false);
+  const save = (file: File) => run(async () => api("PUT", path, await shrinkImage(file)));
   return (
     <div>
       <div className="flex flex-wrap items-center gap-3">
         <Avatar name={name} url={url} size="size-20" fit={fit} />
-        <FileButton label={url ? t(label === "photo" ? "Change photo" : "Change logo") : t(label === "photo" ? "Upload photo" : "Upload logo")} accept={IMAGE_TYPES} busy={busy} onPick={(file) => run(async () => api("PUT", path, await shrinkImage(file)))} />
+        <FileButton label={url ? t(label === "photo" ? "Change photo" : "Change logo") : t(label === "photo" ? "Upload photo" : "Upload logo")} accept={IMAGE_TYPES} busy={busy} onPick={save} />
+        {label === "photo" && <Button disabled={busy} onClick={() => setCamera(true)}><Camera size={16} /> {t("Take a photo")}</Button>}
         {url && <Button variant="danger" disabled={busy} onClick={() => run(() => api("DELETE", path))}>{t("Remove")}</Button>}
       </div>
       {error && <div className="mt-3"><Alert>{error}</Alert></div>}
+      {camera && <CameraModal onClose={() => setCamera(false)} onTake={(file) => { setCamera(false); void save(file); }} />}
     </div>
   );
 }

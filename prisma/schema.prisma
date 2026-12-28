@@ -303,6 +303,8 @@ enum NoticeKind {
   EXPIRED
   NEW_CLIENT
   RENEWED
+  /// Money is still open.
+  DUE
 }
 
 /// One line under the bell of one person. The key stops the same notice from appearing twice.
@@ -318,6 +320,8 @@ model Notice {
   kind      NoticeKind
   key       String
   endDate   DateTime?  @db.Date
+  /// What is left to pay, in minor units. Only with DUE.
+  amount    Int?
   readAt    DateTime?
   createdAt DateTime   @default(now())
 

@@ -981,6 +981,21 @@ export const texts: Dictionary = {
   "Removed the logo": "लोगो हटाया",
   "Yesterday": "कल (बीता)",
   "Today": "आज",
+  "{amount} is left to pay. Please pay at the front desk.": "{amount} देना बाकी है। कृपया फ्रंट डेस्क पर भुगतान करें।",
+  "{name} still has to pay {amount}.": "{name} को अभी {amount} देने हैं।",
+  "Payment pending": "भुगतान बाकी",
+  "Hello {name}, {amount} is left to pay for your membership at {companyName}. Please pay at the front desk.": "नमस्ते {name}, {companyName} में आपकी सदस्यता के {amount} देना बाकी है। कृपया फ्रंट डेस्क पर भुगतान करें।",
+  "The camera is blocked. Allow it for this site in your browser, then try again.": "कैमरा ब्लॉक है। ब्राउज़र में इस साइट को अनुमति दें, फिर दोबारा कोशिश करें।",
+  "Another app is using the camera. Close it and try again.": "कोई और ऐप कैमरा इस्तेमाल कर रहा है। उसे बंद करके दोबारा कोशिश करें।",
+  "No camera was found on this device.": "इस डिवाइस पर कैमरा नहीं मिला।",
+  "Take a photo": "कैमरे से फ़ोटो लें",
+  "Take photo": "फ़ोटो लें",
+  "Take again": "फिर से लें",
+  "Use this photo": "यह फ़ोटो लगाएँ",
+  "Switch camera": "कैमरा बदलें",
+  "Open the camera app": "कैमरा ऐप खोलें",
+  "Starting the camera…": "कैमरा खुल रहा है…",
+  "Camera": "कैमरा",
 };
 
 /** Messages that come from the server. */

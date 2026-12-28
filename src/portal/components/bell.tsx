@@ -5,18 +5,19 @@ import { t } from "../i18n";
 import { Link } from "../router";
 import type { Me } from "../types";
 import { RemindButton, timeLeft } from "./subscription";
-import { Avatar, cn, day, Empty } from "./ui";
+import { Avatar, cn, day, Empty, minor } from "./ui";
 
-type Notice = { id: string; kind: "EXPIRING" | "EXPIRED" | "NEW_CLIENT" | "RENEWED"; endDate: string | null; at: string; read: boolean; client: { id: string; name: string; photoUrl: string | null; phone: string | null } };
+type Notice = { id: string; kind: "EXPIRING" | "EXPIRED" | "NEW_CLIENT" | "RENEWED" | "DUE"; endDate: string | null; amount: number | null; at: string; read: boolean; client: { id: string; name: string; photoUrl: string | null; phone: string | null } };
 
-function sentence(n: Notice, own: boolean) {
+function sentence(n: Notice, own: boolean, currency: string) {
+  if (n.kind === "DUE") return own ? t("{amount} is left to pay. Please pay at the front desk.", { amount: minor(n.amount ?? 0, currency) }) : t("{name} still has to pay {amount}.", { name: n.client.name, amount: minor(n.amount ?? 0, currency) });
   const values = { name: n.client.name, date: day(n.endDate) };
   if (own) return t(n.kind === "EXPIRING" ? "Your membership ends on {date}. Renew it at the front desk." : n.kind === "EXPIRED" ? "Your membership ended on {date}. Renew it to continue." : "Your membership is renewed until {date}.", values);
   if (n.kind === "NEW_CLIENT") return t("{name} is a new client, with a membership until {date}.", values);
   return t(n.kind === "EXPIRING" ? "The membership of {name} ends on {date}." : n.kind === "EXPIRED" ? "The membership of {name} ended on {date}." : "{name} renewed until {date}.", values);
 }
 
-/** News for this person: memberships that end soon, are over, are new or were renewed. */
+/** News for this person: memberships that end soon, are over, are new or were renewed, and money still open. */
 export function NoticeBell({ me }: { me: Me }) {
   const { data, reload } = useApi<{ unread: number; notices: Notice[] }>("/notices");
   const [open, setOpen] = useState(false);
@@ -48,10 +49,11 @@ export function NoticeBell({ me }: { me: Me }) {
             <ul className="space-y-1">
               {data.notices.map((n) => {
                 const ending = n.kind === "EXPIRING" || n.kind === "EXPIRED";
-                const text = <><Avatar name={n.client.name} url={n.client.photoUrl} size="size-9" /><span className="min-w-0 flex-1 text-sm"><span className="block break-words font-medium">{sentence(n, own)}</span><span className={cn("block text-xs", n.kind === "EXPIRED" ? "font-medium text-red-700" : "text-muted")}>{ending && n.endDate ? timeLeft(n.endDate, me.user.timezone) : day(n.at)}</span></span></>;
+                const text = <><Avatar name={n.client.name} url={n.client.photoUrl} size="size-9" /><span className="min-w-0 flex-1 text-sm"><span className="block break-words font-medium">{sentence(n, own, me.user.currency)}</span><span className={cn("block text-xs", n.kind === "EXPIRED" || n.kind === "DUE" ? "font-medium text-red-700" : "text-muted")}>{n.kind === "DUE" ? t("Payment pending") : ending && n.endDate ? timeLeft(n.endDate, me.user.timezone) : day(n.at)}</span></span></>;
                 return (
                   <li key={n.id} className={cn("flex items-center gap-2 rounded-2xl p-2", !n.read && "bg-gold-soft")}>
                     <Link href={own ? "/membership" : `/clients/${n.client.id}`} onClick={() => setOpen(false)} className="flex min-w-0 flex-1 items-center gap-3">{text}</Link>
+                    {!own && n.kind === "DUE" && <RemindButton me={me} name={n.client.name} phone={n.client.phone} due={n.amount ?? 0} compact />}
                     {!own && ending && <RemindButton me={me} name={n.client.name} phone={n.client.phone} membership={n} compact />}
                   </li>
                 );

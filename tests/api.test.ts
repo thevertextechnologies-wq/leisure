@@ -375,13 +375,16 @@ test("subscriptions by length: expiry, first payment, credit, renewal, notices",
   const nadia = (await signIn("nadia@test.local", "welcome123")).cookie!;
   await call("POST", "/auth/change-password", { cookie: nadia, body: { currentPassword: "welcome123", newPassword: "nadiapass1" } });
   const bell = async (cookie: string) => (await call("GET", "/notices", { cookie })).data;
-  const mine = (list: any) => list.notices.filter((n: any) => n.client.id === id);
+  const mine = (list: any) => list.notices.filter((n: any) => n.client.id === id && n.kind !== "DUE");
+  const dues = async (cookie: string) => (await bell(cookie)).notices.filter((n: any) => n.client.id === id && n.kind === "DUE").map((n: any) => [n.amount, n.read]);
   await Promise.all([bell(owner), bell(nadia)]);
   assert.deepEqual(mine(await bell(owner)).map((n: any) => [n.kind, n.endDate, n.read]), [["EXPIRING", addDays(today, 3), false]]);
   const own = await bell(nadia);
-  assert.deepEqual([own.unread, own.notices.length, own.notices[0].client.id], [1, 1, id]);
+  assert.deepEqual([own.unread, own.notices.map((n: any) => n.kind).sort(), own.notices[0].client.id], [2, ["DUE", "EXPIRING"], id]);
   assert.equal((await call("POST", "/notices/read", { cookie: nadia })).status, 200);
   assert.equal((await bell(nadia)).unread, 0);
+  // Half was paid: the owner and the member both hear what is left, once.
+  assert.deepEqual([await dues(owner), await dues(nadia)], [[[20000, false]], [[20000, true]]]);
   assert.equal(mine(await bell(owner))[0].read, false);
   await db.subscription.updateMany({ where: { clientId: id }, data: { endDate: new Date(addDays(today, 1)) } });
   assert.equal((await bell(nadia)).unread, 1);
@@ -410,7 +413,11 @@ test("subscriptions by length: expiry, first payment, credit, renewal, notices",
   assert.equal((await credit({ amount: 0, reason: "x y" })).status, 400);
   assert.equal((await credit({ amount: 5 })).status, 400);
   assert.equal((await credit({ amount: 50, reason: "Gift" }, nadia)).status, 403);
-  await call("POST", "/payments", { cookie: owner, body: { clientId: id, amount: 250, method: "CARD" } });
+  // A part of it changes the notice, the rest ends it.
+  await call("POST", "/payments", { cookie: owner, body: { clientId: id, amount: 50, method: "CARD" } });
+  assert.deepEqual([await dues(owner), await dues(nadia)], [[[15000, false]], [[15000, false]]]);
+  await call("POST", "/payments", { cookie: owner, body: { clientId: id, amount: 200, method: "CARD" } });
+  assert.deepEqual([await dues(owner), await dues(nadia)], [[], []]);
   assert.equal((await credit({ amount: 70, reason: "Gift" })).status, 200);
   assert.equal((await credit({ amount: -20, reason: "Correction" })).status, 200);
   c = await detail();
@@ -426,7 +433,7 @@ test("subscriptions by length: expiry, first payment, credit, renewal, notices",
   const second = (await call("GET", `/payments/${renewed.data.paymentId}/receipt`, { cookie: owner })).data.taking;
   assert.deepEqual([second.plan, second.kind, second.before, second.due], ["3 months", "RENEWAL", 10000, 50000]);
   assert.deepEqual(mine(await bell(owner)), []);
-  assert.deepEqual((await bell(nadia)).notices.map((n: any) => n.kind), ["RENEWED"]);
+  assert.deepEqual((await bell(nadia)).notices.map((n: any) => n.kind).sort(), ["DUE", "RENEWED"]);
 
   const { accounts, totals, owing } = (await call("GET", "/payments", { cookie: owner })).data;
   const row = accounts.find((a: any) => a.id === id);

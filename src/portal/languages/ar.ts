@@ -981,6 +981,21 @@ export const texts: Dictionary = {
   "Removed the logo": "أزال الشعار",
   "Yesterday": "أمس",
   "Today": "اليوم",
+  "{amount} is left to pay. Please pay at the front desk.": "المتبقي للدفع {amount}. يرجى الدفع في مكتب الاستقبال.",
+  "{name} still has to pay {amount}.": "لا يزال على {name} دفع {amount}.",
+  "Payment pending": "دفعة معلّقة",
+  "Hello {name}, {amount} is left to pay for your membership at {companyName}. Please pay at the front desk.": "مرحبًا {name}، المتبقي للدفع عن عضويتك في {companyName} هو {amount}. يرجى الدفع في مكتب الاستقبال.",
+  "The camera is blocked. Allow it for this site in your browser, then try again.": "الكاميرا محظورة. اسمح بها لهذا الموقع في متصفحك ثم حاول مجددًا.",
+  "Another app is using the camera. Close it and try again.": "تطبيق آخر يستخدم الكاميرا. أغلقه ثم حاول مجددًا.",
+  "No camera was found on this device.": "لم يتم العثور على كاميرا في هذا الجهاز.",
+  "Take a photo": "التقط صورة",
+  "Take photo": "التقاط",
+  "Take again": "إعادة الالتقاط",
+  "Use this photo": "استخدم هذه الصورة",
+  "Switch camera": "تبديل الكاميرا",
+  "Open the camera app": "افتح تطبيق الكاميرا",
+  "Starting the camera…": "جارٍ تشغيل الكاميرا…",
+  "Camera": "الكاميرا",
 };
 
 /** Messages that come from the server. */

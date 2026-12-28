@@ -110,11 +110,13 @@ export function timeLeft(endDate: string, timezone: string) {
 }
 
 /** Opens WhatsApp with a reminder ready to send. Nothing is sent before the person presses send there. */
-export function RemindButton({ me, name, phone, membership, compact }: { me: Me; name: string; phone: string | null; membership: Pick<Membership, "endDate">; compact?: boolean }) {
+export function RemindButton({ me, name, phone, membership, due, compact }: { me: Me; name: string; phone: string | null; membership?: Pick<Membership, "endDate">; /** Money still open: the message is about that. */ due?: number; compact?: boolean }) {
   const digits = (phone ?? "").replace(/[^\d+]/g, "").replace(/^(\+|00)/, "");
-  if (digits.length < 7 || !membership.endDate) return null;
+  const endDate = membership?.endDate ?? null;
+  if (digits.length < 7 || !(due || endDate)) return null;
   const number = digits.startsWith("0") ? `${me.user.currency === "PKR" ? "92" : "971"}${digits.slice(1)}` : digits;
-  const values = { name: name.split(" ")[0], companyName: me.user.companyName, date: day(membership.endDate) };
-  const text = membership.endDate < today(me.user.timezone) ? t("Hello {name}, your membership at {companyName} ended on {date}. Renew it to continue your training.", values) : t("Hello {name}, your membership at {companyName} ends on {date}. Renew it to continue your training.", values);
+  const values = { name: name.split(" ")[0], companyName: me.user.companyName, date: day(endDate), amount: minor(due ?? 0, me.user.currency) };
+  const text = due || !endDate ? t("Hello {name}, {amount} is left to pay for your membership at {companyName}. Please pay at the front desk.", values)
+    : endDate < today(me.user.timezone) ? t("Hello {name}, your membership at {companyName} ended on {date}. Renew it to continue your training.", values) : t("Hello {name}, your membership at {companyName} ends on {date}. Renew it to continue your training.", values);
   return <a href={`https://wa.me/${number}?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer" aria-label={t("Remind {name} on WhatsApp", { name })} className={buttonClass("plain", compact ? "size-10 p-0!" : "w-full")}><MessageCircle size={16} className="text-leaf-dark" />{!compact && t("Remind on WhatsApp")}</a>;
 }
