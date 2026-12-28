@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
+import { staffRoles } from "../shared/config.js";
 import { OWNER_PASSWORD, setup } from "./setup.js";
 
 const { db, raw, call, signIn, owner, gym } = await setup("leisure_test_team");
@@ -79,6 +80,21 @@ test("attendance: only at a location, corrections by a manager", async () => {
   assert.equal((await clock("in", "Rida")).status, 409); // no location yet
   assert.equal(await status("POST", "/locations", owner, { name: "Marina", latitude: 25.2048, longitude: 55.2708, radiusM: 10 }), 400);
   assert.equal(await status("POST", "/locations", owner, { name: "Marina", latitude: 25.2048, longitude: 55.2708, radiusM: 100 }), 200);
+  // Only the owner sets, changes or deletes a location, whatever role somebody else has.
+  const [marina] = await get("/locations");
+  const moved = { name: "Moved", latitude: 24, longitude: 54, radiusM: 500 };
+  const refused = async (who: string, cookie: string, expected: number) => {
+    for (const [method, path] of [["POST", "/locations"], ["PUT", `/locations/${marina.id}`], ["DELETE", `/locations/${marina.id}`]]) assert.equal(await status(method, path, cookie, moved), expected, `${who} ${method}`);
+  };
+  for (const role of Object.keys(staffRoles) as (keyof typeof staffRoles)[]) {
+    await db.organizationMember.updateMany({ where: { userId: people.Rida.user }, data: { role } });
+    assert.equal((await get("/auth/me", as("Rida"))).user.role, role);
+    await refused(role, as("Rida"), 403);
+  }
+  await db.organizationMember.updateMany({ where: { userId: people.Rida.user }, data: { role: "RECEPTIONIST" } });
+  await refused("client", client, 403);
+  await refused("signed out", "", 401);
+  assert.deepEqual(await get("/locations"), [marina]);
   const far = await clock("in", "Rida", away);
   assert.deepEqual([far.status, far.data.code], [403, "OUTSIDE_LOCATION"]);
   assert.match(far.data.error, /1\.1 km from Marina/);
