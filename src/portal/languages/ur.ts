@@ -761,7 +761,6 @@ export const texts: Dictionary = {
   "Set the gym's location, switch modules on or off, change your password and turn on two-step sign-in.": "جم کی لوکیشن سیٹ کریں، ماڈیولز آن یا آف کریں، پاس ورڈ بدلیں اور دو مرحلہ سائن ان آن کریں۔",
   "Change your picture, password and language, and turn on two-step sign-in.": "اپنی تصویر، پاس ورڈ اور زبان بدلیں، اور دو مرحلہ سائن ان آن کریں۔",
   "Ask in any language, with the button at the top. It looks things up and prepares work, and nothing changes until you approve it.": "اوپر والے بٹن سے کسی بھی زبان میں پوچھیں۔ یہ معلومات ڈھونڈتا اور کام تیار کرتا ہے، اور آپ کی منظوری تک کچھ نہیں بدلتا۔",
-  "Period": "مدت",
   "Trainers and their clients": "ٹرینرز اور ان کے کلائنٹس",
   "Clients: {n}": "کلائنٹس: {n}",
   "Sessions in the next 7 days: {n}": "اگلے 7 دنوں کے سیشن: {n}",
@@ -867,6 +866,7 @@ export const texts: Dictionary = {
   "Your membership is renewed until {date}.": "آپ کی ممبرشپ کی {date} تک تجدید ہو گئی۔",
   "Changed a client's credit": "کلائنٹ کا کریڈٹ بدلا",
   "Renewed until": "تجدید ہوئی، تاریخ تک",
+  "Paid before": "پہلے ادا شدہ",
 };
 
 /** Messages that come from the server. */

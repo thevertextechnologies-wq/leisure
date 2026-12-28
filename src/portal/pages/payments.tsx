@@ -149,8 +149,8 @@ function AccountTable({ me, rows, linked, onPay }: { me: Me; rows: AccountRow[];
   );
 }
 
-type Taking = { plan: string | null; from: string | null; until: string | null; trainer: string | null; training: string[]; kind?: Kind | null; price?: number | null; due?: number; credit?: number; receivedBy?: string };
-type Receipt = Payment & { trn: string | null; clientId: string; clientName: string; clientPhotoUrl: string | null; taking: Taking | null; organization: { name: string; logoUrl: string | null; address: string | null; phone: string | null } };
+type Taking = { plan: string | null; from: string | null; until: string | null; trainer: string | null; training: string[]; kind?: Kind | null; price?: number | null; due?: number; credit?: number; receivedBy?: string; before?: number };
+type Receipt = Payment & { trn: string | null; clientId: string; clientName: string; clientPhotoUrl: string | null; clientPhone: string | null; clientJoinedOn: string; taking: Taking | null; organization: { name: string; logoUrl: string | null; address: string | null; phone: string | null } };
 
 export const voucherNumber = (n: number) => `RV-${String(n).padStart(5, "0")}`;
 /** What the portal writes itself is translated; typed text stays as it is. */
@@ -170,17 +170,23 @@ export function ReceiptPage({ me, id }: { me: Me; id: string }) {
   ];
   const { taking } = data;
   const training: [string, string | null][] = taking ? [
-    [t("Membership"), taking.plan && planLabel(taking.plan)], [t("Client type"), taking.kind === "NEW" ? t("New client") : taking.kind === "RENEWAL" ? t("Renewal") : null], [t("Period"), taking.from && taking.until && t("{from} to {until}", { from: day(taking.from), until: day(taking.until) })], [t("Trainer"), taking.trainer], [t("Training"), taking.training.join(", ")], [t("Price"), typeof taking.price === "number" ? minor(taking.price, data.currency) : null],
+    [t("Membership"), taking.plan && planLabel(taking.plan)], [t("Client type"), taking.kind === "NEW" ? t("New client") : taking.kind === "RENEWAL" ? t("Renewal") : null], [t("Starts on"), taking.from && day(taking.from)], [t("Expires on"), taking.until && day(taking.until)], [t("Trainer"), taking.trainer], [t("Training"), taking.training.join(", ")], [t("Price"), typeof taking.price === "number" ? minor(taking.price, data.currency) : null], [t("Paid before"), taking.before ? minor(taking.before, data.currency) : null],
   ] : [];
   const taken = training.filter((row): row is [string, string] => !!row[1]);
   return (
     <>
       <div className="no-print mb-5 flex justify-between gap-3"><span className="flex flex-wrap gap-2"><Button onClick={() => window.history.back()}>{t("Back")}</Button>{DESK.includes(me.user.role) && <Link href={`/clients/${data.clientId}`} className={buttonClass()}>{t("Open the client")}</Link>}</span><Button variant="primary" onClick={() => window.print()}><Printer size={16} /> {t("Print or save as PDF")}</Button></div>
       <article className="mx-auto max-w-lg glass rounded-3xl p-8 text-sm print:border-0 print:shadow-none">
-        <div className="flex items-start justify-between gap-4"><h1 className="text-2xl font-bold">{t("Receipt voucher")}{data.trn && <span className="block text-sm font-medium text-muted">{t("Tax invoice")}</span>}</h1>{org.logoUrl && <img src={thumbnail(org.logoUrl, "fit")} alt="" className="h-12 max-w-32 object-contain" />}</div>
-        {data.voided && <p className="mt-2 font-bold text-red-700">{t("CANCELLED")}</p>}
-        <div className="mt-4"><p className="font-semibold">{org.name}</p>{org.address && <p>{org.address}</p>}{org.phone && <p><bdi dir="ltr">{org.phone}</bdi></p>}{data.trn && <p>{t("TRN {trn}", { trn: data.trn })}</p>}</div>
-        <div className="mt-6 flex items-center gap-4 border-t border-line pt-4"><Avatar name={data.clientName} url={data.clientPhotoUrl} size="size-16" /><div className="min-w-0"><p className="text-muted">{t("Received from")}</p><p className="break-words text-lg font-bold">{data.clientName}</p></div></div>
+        <div className="flex items-start justify-between gap-5">
+          <div className="min-w-0">
+            {org.logoUrl && <img src={thumbnail(org.logoUrl, "fit")} alt="" className="mb-3 h-12 max-w-32 object-contain" />}
+            <h1 className="text-2xl font-bold">{t("Receipt voucher")}{data.trn && <span className="block text-sm font-medium text-muted">{t("Tax invoice")}</span>}</h1>
+            {data.voided && <p className="mt-2 font-bold text-red-700">{t("CANCELLED")}</p>}
+            <div className="mt-3"><p className="font-semibold">{org.name}</p>{org.address && <p>{org.address}</p>}{org.phone && <p><bdi dir="ltr">{org.phone}</bdi></p>}{data.trn && <p>{t("TRN {trn}", { trn: data.trn })}</p>}</div>
+          </div>
+          {data.clientPhotoUrl ? <img src={data.clientPhotoUrl.replace("/upload/", "/upload/c_fill,g_auto,w_360,h_440,q_auto,f_auto/")} alt={data.clientName} className="h-33 w-27 shrink-0 rounded-2xl border border-line object-cover" /> : <Avatar name={data.clientName} url={null} size="size-24" />}
+        </div>
+        <div className="mt-6 border-t border-line pt-4"><p className="text-muted">{t("Received from")}</p><p className="break-words text-lg font-bold">{data.clientName}</p>{data.clientPhone && <p><bdi dir="ltr">{data.clientPhone}</bdi></p>}<p className="text-muted">{t("Joined on")} {day(data.clientJoinedOn)}</p></div>
         {taken.length > 0 && <Lines rows={taken} />}
         <Lines rows={rows} />
         <dl className="mt-4 space-y-2 border-t border-line pt-4 tabular-nums">

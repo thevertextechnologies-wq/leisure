@@ -2537,6 +2537,7 @@ async function addPayment(tx, session, input) {
     until: period?.endDate ?? null,
     kind: period?.kind ?? null,
     price: period ? period.price * 100 : null,
+    before: period?.paid ?? 0,
     due: Math.max(0, balance),
     credit: Math.max(0, -balance),
     receivedBy: session.name,
@@ -2571,10 +2572,10 @@ async function voidPayment(session, id) {
 async function getReceipt(session, id) {
   const payment = await db.payment.findFirst({
     where: { id, companyId: session.companyId, ...session.role === "CLIENT" ? { client: { userId: session.userId } } : {} },
-    include: { client: { select: { name: true, photoUrl: true } }, company: { select: { name: true, address: true, phone: true, logoUrl: true } } }
+    include: { client: { select: { name: true, photoUrl: true, phone: true, joinedOn: true } }, company: { select: { name: true, address: true, phone: true, logoUrl: true } } }
   });
   if (!payment) throw new ApiError(404, "Receipt not found");
-  return { ...shape3(payment), trn: payment.trn, clientId: payment.clientId, clientName: payment.client.name, clientPhotoUrl: payment.client.photoUrl, taking: payment.taking, organization: payment.company };
+  return { ...shape3(payment), trn: payment.trn, clientId: payment.clientId, clientName: payment.client.name, clientPhotoUrl: payment.client.photoUrl, clientPhone: payment.client.phone, clientJoinedOn: toDay(payment.client.joinedOn), taking: payment.taking, organization: payment.company };
 }
 
 // server/modules/checkins.ts

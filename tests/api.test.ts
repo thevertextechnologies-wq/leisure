@@ -360,7 +360,7 @@ test("subscriptions by length: expiry, first payment, credit, renewal, notices",
   assert.equal(made.status, 200, JSON.stringify(made.data));
   const { id, paymentId } = made.data;
   const receipt = (await call("GET", `/payments/${paymentId}/receipt`, { cookie: owner })).data;
-  assert.deepEqual([receipt.amount, receipt.clientId, receipt.taking.plan, receipt.taking.kind, receipt.taking.until, receipt.taking.price, receipt.taking.due, receipt.taking.credit], [10000, id, "Monthly", "NEW", addDays(today, 3), 30000, 20000, 0]);
+  assert.deepEqual([receipt.amount, receipt.clientId, receipt.clientJoinedOn, receipt.taking.before, receipt.taking.plan, receipt.taking.kind, receipt.taking.until, receipt.taking.price, receipt.taking.due, receipt.taking.credit], [10000, id, start, 0, "Monthly", "NEW", addDays(today, 3), 30000, 20000, 0]);
   const detail = async () => (await call("GET", `/clients/${id}`, { cookie: owner })).data;
   let c = await detail();
   assert.deepEqual([c.kind, c.balance, c.received, c.subscriptions[0].paid, c.subscriptions[0].due, c.next], ["NEW", 20000, 10000, 10000, 20000, { on: addDays(today, 4), amount: 30000 }]);
@@ -401,7 +401,7 @@ test("subscriptions by length: expiry, first payment, credit, renewal, notices",
   c = await detail();
   assert.deepEqual([c.kind, c.subscriptions[0].planName, c.subscriptions[0].kind, c.subscriptions[0].startDate, c.subscriptions[0].endDate, c.subscriptions[0].paid, c.balance], ["RENEWAL", "3 months", "RENEWAL", addDays(today, 4), periodEnd(addDays(today, 4), 3), 30000, 50000]);
   const second = (await call("GET", `/payments/${renewed.data.paymentId}/receipt`, { cookie: owner })).data.taking;
-  assert.deepEqual([second.plan, second.kind, second.due], ["3 months", "RENEWAL", 50000]);
+  assert.deepEqual([second.plan, second.kind, second.before, second.due], ["3 months", "RENEWAL", 10000, 50000]);
   assert.deepEqual(mine(await bell(owner)), []);
   assert.deepEqual((await bell(nadia)).notices.map((n: any) => n.kind), ["RENEWED"]);
 

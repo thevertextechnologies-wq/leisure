@@ -67,6 +67,8 @@ export const clientPayments = async (session: Session, clientId: string) =>
 export type Taking = {
   plan: string | null; from: string | null; until: string | null; trainer: string | null; training: string[];
   kind?: "NEW" | "RENEWAL" | null; price?: number | null; due?: number; credit?: number; receivedBy?: string;
+  /** Paid for this membership before this payment. */
+  before?: number;
 };
 
 export async function createPayment(session: Session, input: z.infer<typeof paymentInput>) {
@@ -92,7 +94,7 @@ export async function addPayment(tx: Tx, session: Session, input: z.infer<typeof
   const withTraining = session.modules.includes("training");
   const taking: Taking = {
     plan: period?.planName ?? null, from: period?.startDate ?? null, until: period?.endDate ?? null,
-    kind: period?.kind ?? null, price: period ? period.price * 100 : null, due: Math.max(0, balance), credit: Math.max(0, -balance), receivedBy: session.name,
+    kind: period?.kind ?? null, price: period ? period.price * 100 : null, before: period?.paid ?? 0, due: Math.max(0, balance), credit: Math.max(0, -balance), receivedBy: session.name,
     trainer: withTraining ? (client.trainer?.name ?? null) : null,
     training: withTraining ? [...new Set(client.training.map((s) => s.title))].slice(0, 4) : [],
   };
@@ -118,8 +120,8 @@ export async function voidPayment(session: Session, id: string) {
 export async function getReceipt(session: Session, id: string) {
   const payment = await db.payment.findFirst({
     where: { id, companyId: session.companyId, ...(session.role === "CLIENT" ? { client: { userId: session.userId } } : {}) },
-    include: { client: { select: { name: true, photoUrl: true } }, company: { select: { name: true, address: true, phone: true, logoUrl: true } } },
+    include: { client: { select: { name: true, photoUrl: true, phone: true, joinedOn: true } }, company: { select: { name: true, address: true, phone: true, logoUrl: true } } },
   });
   if (!payment) throw new ApiError(404, "Receipt not found");
-  return { ...shape(payment), trn: payment.trn, clientId: payment.clientId, clientName: payment.client.name, clientPhotoUrl: payment.client.photoUrl, taking: payment.taking as Taking | null, organization: payment.company };
+  return { ...shape(payment), trn: payment.trn, clientId: payment.clientId, clientName: payment.client.name, clientPhotoUrl: payment.client.photoUrl, clientPhone: payment.client.phone, clientJoinedOn: toDay(payment.client.joinedOn), taking: payment.taking as Taking | null, organization: payment.company };
 }
