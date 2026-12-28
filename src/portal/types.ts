@@ -10,7 +10,7 @@ export type Kind = "NEW" | "RENEWAL";
 /** Paid and due are in minor units, and null when the payments module is off. */
 export type Period = { id: string; planName: string; price: number; startDate: string; endDate: string; kind: Kind; state: "ACTIVE" | "UPCOMING" | "ENDED"; paid: number | null; due: number | null };
 export type Credit = { id: string; amount: number; reason: string; byName: string; createdAt: string };
-export type Visits = { total: number; month: number; latest: { id: string; at: string; location: string | null }[] };
+export type Visits = { total: number; month: number; months: Record<string, number>; latest: { id: string; at: string; location: string | null }[] };
 /** A client's memberships and money. */
 export type AccountInfo = { subscriptions: Period[]; payments: Payment[]; credits: Credit[]; balance: number; received: number; next: { on: string; amount: number } | null; visits: Visits | null };
 export type ClientRow = {

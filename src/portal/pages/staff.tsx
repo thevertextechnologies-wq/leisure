@@ -4,7 +4,8 @@ import { gymJobs, roleLabels, roleRank, staffRoles, type Role } from "../../../s
 import { api, useApi } from "../api";
 import { t } from "../i18n";
 import { LocationField } from "../components/locations";
-import { Avatar, Badge, Button, Card, Checkbox, cn, ConfirmModal, dateTime, day, Empty, Field, Form, Input, Loading, Modal, PageHeader, Select, shiftDay, Textarea, today, DateInput } from "../components/ui";
+import { DateInput } from "../components/calendar";
+import { Avatar, Badge, Button, Card, Checkbox, cn, ConfirmModal, dateTime, day, Empty, Field, Form, Input, Loading, Modal, PageHeader, Select, shiftDay, Textarea, today } from "../components/ui";
 import type { Me } from "../types";
 import { NewPassword, type Credentials } from "./client-forms";
 

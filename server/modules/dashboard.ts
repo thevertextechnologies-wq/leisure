@@ -3,32 +3,35 @@ import { COACHES, DESK, MANAGERS, MONEY, REPORTS } from "../../shared/config.js"
 import type { Session } from "../auth/session.js";
 import { db } from "../db.js";
 import { openSince } from "./attendance.js";
-import { myCards } from "./boards.js";
+import { myCardCounts, myCards } from "./boards.js";
 import { unreadMessages } from "./chat.js";
 import { listClasses } from "./classes.js";
 import { getClientStats } from "./clients.js";
 import { addDays, dayIn, toDate, todayIn, zonedTime } from "./dates.js";
 import { listPayments } from "./payments.js";
+import { getGrowth } from "./reports.js";
 import { listTraining } from "./training.js";
 
-type Alert = { level: "high" | "medium" | "info"; title: string; detail: string; href: string };
+type Alert = { level: "high" | "medium" | "info"; title: string; detail: string; href: string; count: number };
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-/** Visits: seven days, today's places and the latest arrivals. */
+/** Visits: seven days, by place, and today by hour. */
 async function getVisits(session: Session, today: string) {
   const { timezone, companyId } = session;
   const from = addDays(today, -6);
   const rows = await db.checkIn.findMany({
     where: { companyId, checkedInAt: { gte: zonedTime(from, "00:00", timezone) } },
-    select: { checkedInAt: true, client: { select: { name: true } }, location: { select: { name: true } } },
-    orderBy: { checkedInAt: "desc" },
+    select: { checkedInAt: true, location: { select: { name: true } } },
   });
   const byDay = new Map<string, number>();
   const byPlace = new Map<string, number>();
+  const hours = Array<number>(24).fill(0);
+  const hourOf = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", hourCycle: "h23", timeZone: timezone });
   for (const row of rows) {
     const day = dayIn(row.checkedInAt, timezone);
     byDay.set(day, (byDay.get(day) ?? 0) + 1);
+    if (day === today) hours[Number(hourOf.format(row.checkedInAt))]++;
     const place = row.location?.name ?? "No location";
     byPlace.set(place, (byPlace.get(place) ?? 0) + 1);
   }
@@ -36,7 +39,8 @@ async function getVisits(session: Session, today: string) {
     today: byDay.get(today) ?? 0,
     trend: Array.from({ length: 7 }, (_, i) => addDays(from, i)).map((day) => ({ day, count: byDay.get(day) ?? 0 })),
     places: [...byPlace].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count),
-    arrivals: rows.filter((r) => dayIn(r.checkedInAt, timezone) === today).slice(0, 8).map((r) => ({ at: r.checkedInAt, person: r.client.name, place: r.location?.name ?? null })),
+    /** 24 numbers, from midnight. */
+    hours,
   };
 }
 
@@ -56,19 +60,20 @@ const expiringDocuments = (session: Session, today: string) => {
   return db.staff.count({ where: { companyId: session.companyId, isActive: true, OR: [{ emiratesIdExpiry: soon }, { visaExpiry: soon }, { certificateExpiry: soon }] } });
 };
 
+const when = <T>(condition: boolean, load: () => Promise<T>) => (condition ? load() : Promise.resolve(null));
+
 export async function getDashboard(session: Session) {
   const { companyId, modules, role } = session;
   const today = todayIn(session.timezone);
   const isDesk = DESK.includes(role);
   const isManager = MANAGERS.includes(role);
-  const when = <T>(condition: boolean, load: () => Promise<T>) => (condition ? load() : Promise.resolve(null));
 
   const week = when(COACHES.includes(role) && modules.includes("training"), () => listTraining(session, today));
-  const [clients, visits, income, owing, classes, training, cards, waiting, urgent, documents, onDuty, unread] = await Promise.all([
+  const [clients, visits, income, money, classes, training, cards, waiting, urgent, documents, onDuty, unread] = await Promise.all([
     when(isDesk, () => getClientStats(session)),
     when(isDesk && modules.includes("checkins"), () => getVisits(session, today)),
     when(REPORTS.includes(role) && modules.includes("payments"), () => getIncome(session, today)),
-    when(MONEY.includes(role) && modules.includes("payments"), async () => (await listPayments(session)).owing),
+    when(MONEY.includes(role) && modules.includes("payments"), async () => { const { owing, totals } = await listPayments(session); return { owing: owing.length, received: totals.received, due: totals.due }; }),
     when(COACHES.includes(role) && modules.includes("classes"), async () => (await listClasses(session, today)).classes.filter((c) => !c.cancelledAt && (!isDesk || c.day === today)).slice(0, 12)),
     week.then((w) => w && w.sessions.filter((s) => !isDesk || s.day === today).slice(0, 12)),
     when(modules.includes("tasks"), () => myCards(session, 8)),
@@ -87,28 +92,51 @@ export async function getDashboard(session: Session) {
 
   const plan = await week;
   const now = new Date();
-  /** A trainer's own clients, each with the next session. */
+  /** A trainer's own clients: how many have a session planned in the next 7 days. */
   const myClients = plan && role === "TRAINER"
-    ? plan.clients.map((c) => ({ id: c.id, name: c.name, photoUrl: c.photoUrl, goal: c.goal, next: plan.sessions.find((s) => s.client.id === c.id && s.status === "PLANNED" && s.startsAt > now)?.startsAt ?? null }))
+    ? { total: plan.clients.length, planned: plan.clients.filter((c) => plan.sessions.some((s) => s.client.id === c.id && s.status === "PLANNED" && s.startsAt > now)).length }
     : null;
-  /** For managers: who looks after whom. */
+  /** Sessions on each of the next 7 days. */
+  const sessionDays = plan && Array.from({ length: 7 }, (_, i) => addDays(today, i)).map((day) => ({ day, count: plan.sessions.filter((s) => s.day === day).length }));
+  /** For managers: how busy each trainer is. */
   const trainers = plan && isManager
-    ? plan.trainers.map((trainer) => ({ ...trainer, clients: plan.clients.filter((c) => c.trainerId === trainer.id).map((c) => c.name), sessions: plan.sessions.filter((s) => s.trainer?.id === trainer.id).length }))
+    ? plan.trainers.map((trainer) => ({ ...trainer, clients: plan.clients.filter((c) => c.trainerId === trainer.id).length, sessions: plan.sessions.filter((s) => s.trainer?.id === trainer.id).length }))
     : null;
 
   const alerts: Alert[] = [];
   const alert = (count: number | null | undefined, level: Alert["level"], title: (n: number) => string, detail: string, href: string) => {
-    if (count) alerts.push({ level, title: title(count), detail, href });
+    if (count) alerts.push({ level, title: title(count), detail, href, count });
   };
   alert(urgent, "high", (n) => plural(n, "urgent ticket"), "Not resolved yet", "/tickets");
   alert(waiting, "high", (n) => `${plural(n, "client")} waiting for a reply`, "Answer their tickets", "/tickets");
   alert(cards?.filter((c) => c.overdue).length, "high", (n) => `${plural(n, "task")} of yours overdue`, "Finish or move the due date", "/boards");
   alert(documents, "high", (n) => `Documents of ${plural(n, "staff member")} expire`, "Within 30 days, or already expired", "/staff");
-  alert(owing?.length, "medium", (n) => `${plural(n, "client")} still to pay`, "Open payments to see the amounts", "/payments");
+  alert(money?.owing, "medium", (n) => `${plural(n, "client")} still to pay`, "Open payments to see the amounts", "/payments");
   alert(clients?.counts.expiring, "medium", (n) => `${plural(n, "membership")} ending within 7 days`, "Call them to renew", "/clients");
   alert(unread, "info", (n) => plural(n, "unread message"), "From your team", "/chat");
 
-  return { clients, visits, income, classes, training, cards, onDuty, alerts, myClients, trainers };
+  return { clients, visits, income, money, classes, training, cards, onDuty, alerts, myClients, sessionDays, trainers };
+}
+
+/** The dashboard with the numbers that only the graphs of the Command Centre need. */
+export async function getCommandCentre(session: Session) {
+  const { companyId, modules, role } = session;
+  const withMoney = modules.includes("payments");
+  const [dashboard, growth, tasks, tickets, staff] = await Promise.all([
+    getDashboard(session),
+    when(REPORTS.includes(role), async () => {
+      const { months, methods } = await getGrowth(session);
+      return { months: months.map(({ month, amount, joined, renewed }) => ({ month, amount: withMoney ? amount : 0, joined, renewed })), methods: withMoney ? methods : null };
+    }),
+    when(modules.includes("tasks"), () => myCardCounts(session)),
+    when(DESK.includes(role) && modules.includes("tickets"), async () => {
+      const rows = await db.ticket.groupBy({ by: ["status"], where: { companyId }, _count: true });
+      const count = (status: (typeof rows)[number]["status"]) => rows.find((r) => r.status === status)?._count ?? 0;
+      return { open: count("OPEN"), inProgress: count("IN_PROGRESS"), resolved: count("RESOLVED") };
+    }),
+    when(MANAGERS.includes(role) && modules.includes("attendance"), () => db.staff.count({ where: { companyId, isActive: true } })),
+  ]);
+  return { ...dashboard, growth, tasks, tickets, staff, at: new Date() };
 }
 
 /** Small numbers next to the menu items. */

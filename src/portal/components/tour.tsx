@@ -16,7 +16,7 @@ function stepsFor(me: Me): Step[] {
   const isManager = MANAGERS.includes(role);
   const steps: Step[] = [
     { title: t("Welcome, {name}", { name: name.split(" ")[0] }), text: t("This short tour shows what you can do here. Each step opens its page. You can stop any time and start again from your account menu.") },
-    { href: "/dashboard", title: t("Command Centre"), text: t("Your day at a glance: what needs attention, today's schedule and your tasks.") },
+    { href: "/dashboard", title: t("Command Centre"), text: t("Your numbers as live graphs: clients, visits, money and your tasks.") },
     { href: "/membership", title: t("My profile"), text: t("Your membership, receipts, training and progress pictures. Check in with the red button when you are at the gym.") },
     { href: "/clients", title: t("Clients"), text: t("Every client in one place: membership, payments, training, pictures and files. Add a client and give them their own login.") },
     { href: "/checkins", title: t("Check-ins"), text: t("Type a name and check the client in. Clients can also check in from their own phone at the gym.") },

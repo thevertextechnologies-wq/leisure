@@ -4,7 +4,8 @@ import { DESK, MANAGERS, paymentMethods } from "../../../shared/config";
 import { api, useApi } from "../api";
 import { t } from "../i18n";
 import { RemindButton, timeLeft } from "../components/subscription";
-import { Avatar, Badge, Button, buttonClass, Card, cn, ConfirmModal, DateInput, day, Empty, Field, Form, Input, KindBadge, Loading, minor, Modal, PageHeader, planLabel, Segmented, Select, shiftDay, thumbnail, today } from "../components/ui";
+import { DateInput } from "../components/calendar";
+import { Avatar, Badge, Button, buttonClass, Card, cn, ConfirmModal, day, Empty, Field, Form, Input, KindBadge, Loading, minor, Modal, PageHeader, planLabel, Segmented, Select, shiftDay, thumbnail, today } from "../components/ui";
 import { Link, navigate } from "../router";
 import type { Kind, Me, Payment, Period } from "../types";
 

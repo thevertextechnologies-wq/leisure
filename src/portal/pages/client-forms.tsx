@@ -1,24 +1,26 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Camera, Copy, RefreshCw } from "lucide-react";
 import { api, errorText } from "../api";
 import { t } from "../i18n";
 import { LocationField } from "../components/locations";
 import { renewalStart, SubscriptionFields, subscriptionBody } from "../components/subscription";
 import { FileButton, IMAGE_TYPES, shrinkImage } from "../components/uploads";
-import { Button, DateInput, Field, Form, generatePassword, Input, Modal, Select, Textarea, toast, today } from "../components/ui";
+import { DateInput } from "../components/calendar";
+import { Button, Field, Form, generatePassword, Input, Modal, Select, Textarea, toast, today } from "../components/ui";
 import type { ClientDetail, Me } from "../types";
 
 export type Credentials = { email: string; password: string; result: "created" | "reset" | "linked" };
 
-function ProfileFields({ client, emailRequired, joined, onJoined }: { client?: ClientDetail; emailRequired: boolean; joined?: string; onJoined?: (day: string) => void }) {
+function ProfileFields({ client, emailRequired, joined, onJoined, children }: { children?: ReactNode; client?: ClientDetail; emailRequired: boolean; joined?: string; onJoined?: (day: string) => void }) {
   return (
     <div className="grid gap-4 sm:grid-cols-2">
       <Field label={t("Full name")}><Input name="name" required minLength={2} maxLength={120} defaultValue={client?.name} /></Field>
       <Field label={t("Phone")}><Input name="phone" type="tel" maxLength={30} defaultValue={client?.phone ?? ""} /></Field>
       <Field label={emailRequired ? t("Email (used to sign in)") : t("Email")}><Input name="email" type="email" required={emailRequired} defaultValue={client?.email ?? ""} /></Field>
+      <Field label={t("Joined on")}><DateInput name="joinedOn" required defaultValue={client?.joinedOn} value={joined} onChange={onJoined} /></Field>
+      {children}
       <Field label={t("Gender")}><Select name="gender" defaultValue={client?.gender ?? ""}><option value="">{t("Not set")}</option><option>{t("Male")}</option><option>{t("Female")}</option><option>{t("Other")}</option></Select></Field>
       <Field label={t("Date of birth")}><DateInput name="dateOfBirth" defaultValue={client?.dateOfBirth ?? ""} /></Field>
-      <Field label={t("Joined on")}><DateInput name="joinedOn" required defaultValue={client?.joinedOn} value={joined} onChange={onJoined} /></Field>
       <Field label={t("Address")}><Input name="address" maxLength={300} defaultValue={client?.address ?? ""} /></Field>
       <Field label={t("Emergency contact")}><Input name="emergencyContact" maxLength={120} defaultValue={client?.emergencyContact ?? ""} /></Field>
       <LocationField value={client?.locationId} label={t("Home location")} />
@@ -73,8 +75,9 @@ export function AddClientModal({ me, onClose, onCreated }: { me: Me; onClose: ()
         }}
       >
         {me.uploads && <PhotoField file={photo} onPick={setPhoto} />}
-        <ProfileFields emailRequired={login} joined={joined} onJoined={setJoined} />
-        <fieldset className="border-t border-line pt-4"><legend className="sr-only">{t("Membership")}</legend><SubscriptionFields me={me} optional start={joined || today(me.user.timezone)} /></fieldset>
+        <ProfileFields emailRequired={login} joined={joined} onJoined={setJoined}>
+          <fieldset className="border-y border-line py-4 sm:col-span-2"><legend className="sr-only">{t("Membership")}</legend><SubscriptionFields me={me} optional start={joined || today(me.user.timezone)} /></fieldset>
+        </ProfileFields>
         <fieldset className="space-y-4 border-t border-line pt-4">
           <label className="flex min-h-10 items-center gap-3 text-sm font-medium">
             <input type="checkbox" checked={login} onChange={(e) => setLogin(e.target.checked)} className="size-4 accent-brand" /> {t("Create a login for this client")}
@@ -86,11 +89,17 @@ export function AddClientModal({ me, onClose, onCreated }: { me: Me; onClose: ()
   );
 }
 
-export function EditClientModal({ client, onClose, onSaved }: { client: ClientDetail; onClose: () => void; onSaved: () => void }) {
+export function EditClientModal({ me, client, onClose, onSaved }: { me: Me; client: ClientDetail; onClose: () => void; onSaved: () => void }) {
+  const last = client.subscriptions[0]; // the newest
+  const [joined, setJoined] = useState(client.joinedOn);
+  // A first membership that began on the joining day moves along with it.
+  const together = client.subscriptions.length === 1 && last.startDate === client.joinedOn;
   return (
     <Modal title={t("Edit client")} onClose={onClose}>
-      <Form submitLabel={t("Save changes")} done={t("Saved")} footer={<Button onClick={onClose}>{t("Cancel")}</Button>} onSubmit={async (values) => { await api("PUT", `/clients/${client.id}`, values); onSaved(); }}>
-        <ProfileFields client={client} emailRequired={client.hasLogin} />
+      <Form submitLabel={t("Save changes")} done={t("Saved")} footer={<Button onClick={onClose}>{t("Cancel")}</Button>} onSubmit={async ({ term, months, price, startDate, endDate, ...values }) => { await api("PUT", `/clients/${client.id}`, { ...values, membership: subscriptionBody({ term, months, price, startDate, endDate }) }); onSaved(); }}>
+        <ProfileFields client={client} emailRequired={client.hasLogin} joined={joined} onJoined={setJoined}>
+          {last && <fieldset className="border-y border-line py-4 sm:col-span-2"><legend className="sr-only">{t("Membership")}</legend><SubscriptionFields me={me} current={last} start={(together && joined) || last.startDate} /></fieldset>}
+        </ProfileFields>
         <Field label={t("Status")} hint={t("An inactive client keeps their history but can't sign in.")}>
           <Select name="status" defaultValue={client.status}><option value="ACTIVE">{t("Active")}</option><option value="INACTIVE">{t("Inactive")}</option></Select>
         </Field>

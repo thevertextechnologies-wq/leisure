@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { CalendarCheck, Clock, Coins, CreditCard, History as HistoryIcon, IdCard, KeyRound, Phone, Plus, UserRound } from "lucide-react";
 import { DESK, MANAGERS, paymentMethods } from "../../../shared/config";
-import { api, useApi } from "../api";
+import { api, LIVE, useApi, usePolling } from "../api";
 import { locale, t } from "../i18n";
+import { ClientGraphs } from "../components/client-graphs";
 import { RemindButton, timeLeft } from "../components/subscription";
 import { FilesCard, ImageUpload, PicturesCard } from "../components/uploads";
 import { Alert, Avatar, Badge, Button, Card, clock, cn, ConfirmModal, day, Empty, Field, Form, History, Input, KindBadge, PageLoading, minor, Modal, PageHeader, planLabel, Select, StateBadge } from "../components/ui";
@@ -104,9 +105,13 @@ function CreditModal({ me, client, onClose, onSaved }: { me: Me; client: ClientD
   );
 }
 
+const idle = () => {};
+
 export function ClientPage({ me, id, onCredentials }: { me: Me; id: string; onCredentials: (c: Credentials) => void }) {
   const { data: client, error, reload } = useApi<ClientDetail>(`/clients/${id}`);
   const [open, setOpen] = useState<"edit" | "renew" | "login" | "delete" | "pay" | "credit" | "plan" | "session" | { remove: string } | { session: TrainingRow } | null>(null);
+  // Not while a form is open: it would change under the person typing.
+  usePolling(open ? idle : reload, LIVE);
   if (!client) return <PageLoading error={error} />;
   const close = () => setOpen(null);
   const saved = () => { close(); reload(); };
@@ -127,6 +132,7 @@ export function ClientPage({ me, id, onCredentials }: { me: Me; id: string; onCr
         title={<span className="flex flex-wrap items-center gap-3"><Avatar name={client.name} url={client.photoUrl} size="size-14" />{client.name} <KindBadge kind={client.kind} /> {!active && <Badge>{t("Inactive")}</Badge>}</span>}
         action={<>{canDelete && <Button variant="danger" onClick={() => setOpen("delete")}>{t("Delete")}</Button>}<Button onClick={() => setOpen("edit")}>{t("Edit")}</Button></>}
       />
+      <ClientGraphs me={me} client={client} />
       <div className="grid items-start gap-5 lg:grid-cols-3">
         <Card title={t("Details")} icon={<UserRound size={16} />} tone="blue" className="lg:col-span-2">
           {me.uploads ? <div className="mb-5"><ImageUpload label="photo" name={client.name} url={client.photoUrl} path={`/clients/${id}/photo`} onChanged={reload} /></div> : null}
@@ -169,7 +175,7 @@ export function ClientPage({ me, id, onCredentials }: { me: Me; id: string; onCr
       </div>
 
       {open === "pay" && <PaymentModal me={me} client={client} balance={client.balance} onClose={close} onSaved={saved} />}
-      {open === "edit" && <EditClientModal client={client} onClose={close} onSaved={saved} />}
+      {open === "edit" && <EditClientModal me={me} client={client} onClose={close} onSaved={saved} />}
       {open === "renew" && <RenewModal me={me} client={client} onClose={close} onSaved={savedPaid} />}
       {open === "credit" && <CreditModal me={me} client={client} onClose={close} onSaved={savedPaid} />}
       {open === "login" && <LoginModal client={client} onClose={close} onSaved={(c) => { saved(); onCredentials(c); }} />}

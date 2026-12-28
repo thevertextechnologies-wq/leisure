@@ -384,6 +384,22 @@ test("subscriptions by length: expiry, first payment, credit, renewal, notices",
   assert.deepEqual(mine(await bell(owner)).map((n: any) => n.kind), ["EXPIRED"]);
   await db.subscription.updateMany({ where: { clientId: id }, data: { endDate: new Date(addDays(today, 3)) } });
 
+  // The expiry can be corrected on the client's form; other changes leave it alone.
+  const edit = (body: object) => call("PUT", `/clients/${id}`, { cookie: owner, body: { name: "Nadia", email: "nadia@test.local", status: "ACTIVE", ...body } });
+  const saved = { price: 300, startDate: start, endDate: addDays(today, 3) };
+  assert.equal((await edit({ membership: { ...saved, endDate: addDays(today, 5) } })).status, 200);
+  assert.deepEqual([(await detail()).membership.endDate, mine(await bell(owner))[0].endDate], [addDays(today, 5), addDays(today, 5)]);
+  assert.equal((await edit({ membership: { ...saved, endDate: addDays(start, -1) } })).status, 400);
+  assert.equal((await edit({ membership: { ...saved, price: -1 } })).status, 400);
+  assert.equal((await edit({ membership: { ...saved, startDate: "0023-11-11" } })).status, 400);
+  assert.equal((await edit({ joinedOn: "0226-05-22" })).status, 400);
+  assert.equal((await edit({})).status, 200);
+  assert.equal((await detail()).membership.endDate, addDays(today, 5));
+  assert.equal((await edit({ membership: { months: 3, price: 900, startDate: today, endDate: periodEnd(today, 3) } })).status, 200);
+  c = await detail();
+  assert.deepEqual([c.subscriptions.length, c.subscriptions[0].planName, c.subscriptions[0].startDate, c.balance], [1, "3 months", today, 80000]);
+  assert.equal((await edit({ membership: { ...saved, months: 1 } })).status, 200);
+
   // Credit: paid too much, or given by a manager. Dues are paid first.
   const credit = (body: object, cookie = owner) => call("POST", `/clients/${id}/credits`, { cookie, body });
   assert.equal((await credit({ amount: 0, reason: "x y" })).status, 400);
@@ -400,6 +416,8 @@ test("subscriptions by length: expiry, first payment, credit, renewal, notices",
   assert.equal(renewed.status, 200, JSON.stringify(renewed.data));
   c = await detail();
   assert.deepEqual([c.kind, c.subscriptions[0].planName, c.subscriptions[0].kind, c.subscriptions[0].startDate, c.subscriptions[0].endDate, c.subscriptions[0].paid, c.balance], ["RENEWAL", "3 months", "RENEWAL", addDays(today, 4), periodEnd(addDays(today, 4), 3), 30000, 50000]);
+  // The renewal can not be moved over the membership before it.
+  assert.equal((await edit({ membership: { months: 3, price: 800, startDate: today, endDate: periodEnd(today, 3) } })).status, 409);
   const second = (await call("GET", `/payments/${renewed.data.paymentId}/receipt`, { cookie: owner })).data.taking;
   assert.deepEqual([second.plan, second.kind, second.before, second.due], ["3 months", "RENEWAL", 10000, 50000]);
   assert.deepEqual(mine(await bell(owner)), []);
@@ -410,7 +428,16 @@ test("subscriptions by length: expiry, first payment, credit, renewal, notices",
   assert.deepEqual([row.period.planName, row.end, row.balance, row.received], ["3 months", periodEnd(addDays(today, 4), 3), 50000, 55000]);
   assert.equal(totals.due, owing.reduce((n: number, o: any) => n + o.balance, 0));
   assert.equal((await call("GET", "/reports", { cookie: owner })).data.months.at(-1).renewed, 1);
-  assert.equal((await call("GET", "/dashboard", { cookie: owner })).data.clients.counts.renewedThisMonth, 1);
+  // The graphs add up to the same numbers.
+  const centre = (await call("GET", "/dashboard", { cookie: owner })).data;
+  const { counts, plans, ending } = centre.clients;
+  const total = (rows: { count: number }[]) => rows.reduce((sum, r) => sum + r.count, 0);
+  assert.equal(counts.renewedThisMonth, 1);
+  assert.equal(counts.running + counts.expired + counts.upcoming + counts.none, counts.clients);
+  assert.deepEqual([total(plans), total(ending)], [counts.running, counts.expiring]);
+  assert.deepEqual([centre.growth.months.length, centre.growth.months[5].amount], [6, centre.income.month]);
+  assert.equal(centre.growth.methods.reduce((sum: number, m: any) => sum + m.amount, 0), centre.income.month);
+  assert.deepEqual([centre.money.due, centre.money.received], (({ totals }) => [totals.due, totals.received])((await call("GET", "/payments", { cookie: owner })).data));
   const portal = (await call("GET", "/my/membership", { cookie: nadia })).data;
   assert.deepEqual([portal.balance, portal.visits.total, portal.subscriptions.length], [50000, 0, 2]);
 

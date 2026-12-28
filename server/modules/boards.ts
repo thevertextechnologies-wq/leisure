@@ -222,6 +222,18 @@ export async function deleteCardFile(session: Session, cardId: string, id: strin
 }
 
 /** Unfinished cards given to the current user, most urgent date first. */
+/** The signed-in person's cards: finished, late and still open. */
+export async function myCardCounts(session: Session) {
+  const mine = { companyId: session.companyId, assignees: { some: { userId: session.userId } } };
+  const open = { ...mine, list: { isDone: false, board: visibleBoards(session) } };
+  const [done, all, overdue] = await Promise.all([
+    db.boardCard.count({ where: { ...mine, list: { isDone: true, board: visibleBoards(session) } } }),
+    db.boardCard.count({ where: open }),
+    db.boardCard.count({ where: { ...open, dueOn: { lt: toDate(todayIn(session.timezone)) } } }),
+  ]);
+  return { done, overdue, open: all - overdue };
+}
+
 export async function myCards(session: Session, take: number) {
   const today = todayIn(session.timezone);
   const cards = await db.boardCard.findMany({

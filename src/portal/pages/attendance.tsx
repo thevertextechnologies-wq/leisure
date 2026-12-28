@@ -3,6 +3,7 @@ import { DESK, MANAGERS, roleLabels, type Role } from "../../../shared/config";
 import { api, useApi, usePolling } from "../api";
 import { t } from "../i18n";
 import { CLOCK_EVENT } from "../components/Shell";
+import { MonthInput } from "../components/calendar";
 import { Avatar, Badge, Button, Card, clock, cn, ConfirmModal, day, duration, Empty, Field, Form, Input, Loading, Modal, PageHeader, Segmented, TextButton, today } from "../components/ui";
 import { RoleBadge } from "./staff";
 import type { Me } from "../types";
@@ -71,7 +72,7 @@ function TeamAttendance({ me }: { me: Me }) {
   useClockRefresh(reload);
   return (
     <div className="grid items-start gap-5 lg:grid-cols-3">
-      <Card title={t("Hours this month")} action={<Input aria-label={t("Month")} type="month" required value={month} max={today(timezone).slice(0, 7)} onChange={(e) => e.target.value && setMonth(e.target.value)} className="mt-0! w-auto!" />}>
+      <Card title={t("Hours this month")} action={<MonthInput aria-label={t("Month")} value={month} max={today(timezone).slice(0, 7)} onChange={setMonth} className="w-52" />}>
         {!data ? <Loading error={error} /> : !data.totals.length ? <Empty>{t("No attendance in this month.")}</Empty> : (
           <ul className="divide-y divide-line">{data.totals.map((row) => <li key={row.person} className="flex justify-between gap-3 py-2.5 text-sm"><span className="min-w-0"><span className="block truncate font-semibold">{row.person}</span><span className="block text-xs text-muted">{[row.role && t(roleLabels[row.role]), row.late > 0 && t("Late: {n}x", { n: row.late })].filter(Boolean).join(", ")}</span></span><span className="shrink-0 tabular-nums text-muted">{t(row.days === 1 ? "{n} day" : "{n} days", { n: row.days })}, <b className="text-ink">{duration(row.minutes)}</b></span></li>)}</ul>
         )}
@@ -113,7 +114,7 @@ function ClientAttendance({ me }: { me: Me }) {
   const q = search.trim().toLowerCase();
   return (
     <div className="grid items-start gap-5 lg:grid-cols-3">
-      <Card title={t("Visits this month")} action={<Input aria-label={t("Month")} type="month" required value={month} max={today(timezone).slice(0, 7)} onChange={(e) => e.target.value && setMonth(e.target.value)} className="mt-0! w-auto!" />}>
+      <Card title={t("Visits this month")} action={<MonthInput aria-label={t("Month")} value={month} max={today(timezone).slice(0, 7)} onChange={setMonth} className="w-52" />}>
         {!people ? <Loading error={error} /> : !people.length ? <Empty>{t("No clients yet.")}</Empty> : (
           <>
             <Input aria-label={t("Find a client")} type="search" placeholder={t("Find a client")} value={search} onChange={(e) => setSearch(e.target.value)} className="mt-0! mb-2" />

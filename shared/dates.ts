@@ -32,5 +32,5 @@ export function parseDay(text: string, monthNames: string[] = []): string | null
 }
 const realDay = (day: string) => {
   const date = toDate(day);
-  return !Number.isNaN(date.getTime()) && toDay(date) === day ? day : null;
+  return !Number.isNaN(date.getTime()) && toDay(date) === day && day >= "1900" && day < "2101" ? day : null;
 };

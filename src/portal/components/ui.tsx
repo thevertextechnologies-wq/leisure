@@ -1,14 +1,13 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ButtonHTMLAttributes, type FormEvent, type InputHTMLAttributes, type ReactNode, type Ref, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
-import { CalendarDays, Check, Eye, EyeOff, X } from "lucide-react";
+import { Check, Eye, EyeOff, X } from "lucide-react";
 import { priorities, type Priority } from "../../../shared/config";
-import { parseDay } from "../../../shared/dates";
 import { errorText } from "../api";
 import { language, locale, t } from "../i18n";
 import type { Kind, Membership, Period } from "../types";
 
 export const cn = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(" ");
 export const money = (amount: number, currency: string) => `${currency} ${amount.toLocaleString("en-US")}`;
-const monthName = new Intl.DateTimeFormat(language === "en" ? "en-US" : locale, { month: "short", timeZone: "UTC" });
+export const monthName = new Intl.DateTimeFormat(language === "en" ? "en-US" : locale, { month: "short", timeZone: "UTC" });
 /** 25-Dec-2026, the way dates are written everywhere in the portal. */
 export function day(value: string | null) {
   if (!value) return "–";
@@ -74,7 +73,7 @@ export function PageHeader({ title, subtitle, action }: { title: ReactNode; subt
           {subtitle && <p className="mt-1 text-sm text-muted">{subtitle}</p>}
         </div>
       </div>
-      {action && <div className="flex flex-wrap gap-2">{action}</div>}
+      {action && <div className="flex flex-wrap gap-2 has-[input]:w-full sm:has-[input]:w-auto">{action}</div>}
     </header>
   );
 }
@@ -92,36 +91,6 @@ export function Field({ label, hint, className, children }: { label: string; hin
 export const Input = ({ className, ...rest }: InputHTMLAttributes<HTMLInputElement> & { ref?: Ref<HTMLInputElement> }) => <input className={cn(field, className)} {...rest} />;
 export const Select = ({ className, ...rest }: SelectHTMLAttributes<HTMLSelectElement>) => <select className={cn(field, className)} {...rest} />;
 export const Textarea = ({ className, ...rest }: TextareaHTMLAttributes<HTMLTextAreaElement>) => <textarea rows={3} className={cn(field, className)} {...rest} />;
-
-const monthNames = Array.from({ length: 12 }, (_, i) => monthName.format(new Date(Date.UTC(2026, i, 1))));
-type DateProps = { name?: string; value?: string; defaultValue?: string; onChange?: (day: string) => void; min?: string; max?: string; required?: boolean; className?: string; "aria-label"?: string };
-/** Shows and reads 25-Dec-2026 on every device; the button opens the calendar. Gives "YYYY-MM-DD", or "" when empty. */
-export function DateInput({ name, value, defaultValue = "", onChange, min, max, required, className, ...rest }: DateProps) {
-  const [own, setOwn] = useState(defaultValue);
-  const current = value ?? own;
-  const [typing, setTyping] = useState<string | null>(null);
-  const field = useRef<HTMLInputElement>(null);
-  const calendar = useRef<HTMLInputElement>(null);
-  const typed = typing === null ? current : typing.trim() ? parseDay(typing, monthNames) : "";
-  const problem = typed === null ? t("Enter a date like {example}", { example: day("2026-12-25") })
-    : typed && min && typed < min ? t("Choose {day} or later", { day: day(min) })
-    : typed && max && typed > max ? t("Choose {day} or earlier", { day: day(max) }) : "";
-  useEffect(() => field.current?.setCustomValidity(problem), [problem]);
-  const set = (next: string) => { setOwn(next); if (next !== current) onChange?.(next); };
-  return (
-    <span className={cn("relative block", className)}>
-      <Input
-        ref={field} type="text" autoComplete="off" required={required} placeholder={t("Day-Month-Year")} className="pe-11" {...rest}
-        value={typing ?? (current ? day(current) : "")}
-        onChange={(e) => { setTyping(e.target.value); const next = e.target.value.trim() ? parseDay(e.target.value, monthNames) : ""; if (next !== null) set(next); }}
-        onBlur={() => typed !== null && setTyping(null)}
-      />
-      {name && <input type="hidden" name={name} value={current} />}
-      <input ref={calendar} type="date" tabIndex={-1} aria-hidden value={current} min={min} max={max} onChange={(e) => { setTyping(null); set(e.target.value); }} className="pointer-events-none absolute bottom-0 end-3 h-px w-px opacity-0" />
-      <button type="button" aria-label={t("Open the calendar")} onClick={() => calendar.current?.showPicker()} className="absolute inset-y-0 end-0 grid w-10 place-items-center text-muted hover:text-brand"><CalendarDays size={17} /></button>
-    </span>
-  );
-}
 
 export function PasswordInput(props: InputHTMLAttributes<HTMLInputElement>) {
   const [shown, setShown] = useState(false);
@@ -267,18 +236,22 @@ export function Segmented<T extends string>({ label, options, value, onChange }:
 /** A number that counts up when it appears. */
 export function CountUp({ value, format = (n) => Math.round(n).toLocaleString("en-US") }: { value: number; format?: (n: number) => string }) {
   const [shown, setShown] = useState(0);
+  /** A live number counts on from what is on the screen. */
+  const last = useRef(0);
   useEffect(() => {
     let frame = 0;
     let start = 0;
+    const from = last.current;
+    const show = (n: number) => setShown((last.current = n));
     const tick = (time: number) => {
       start ||= time;
       const p = Math.min(1, (time - start) / 400);
-      setShown(value * (1 - (1 - p) ** 3));
+      show(from + (value - from) * (1 - (1 - p) ** 3));
       if (p < 1) frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
     // Background tabs get no frames: make sure the true number is there anyway.
-    const end = setTimeout(() => setShown(value), 500);
+    const end = setTimeout(() => show(value), 500);
     return () => { cancelAnimationFrame(frame); clearTimeout(end); };
   }, [value]);
   return <span className="tabular-nums">{format(shown)}</span>;

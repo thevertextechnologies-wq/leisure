@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { api, errorText, RequestError, useApi } from "../api";
 import { t } from "../i18n";
-import { Alert, Avatar, Button, Card, clock, ConfirmModal, Empty, Field, Input, Loading, PageHeader, Select, StateBadge, today, DateInput } from "../components/ui";
+import { DateInput } from "../components/calendar";
+import { Alert, Avatar, Button, Card, clock, ConfirmModal, Empty, Field, Input, Loading, PageHeader, Select, StateBadge, today } from "../components/ui";
 import { useLocations } from "../components/locations";
 import type { ClientRow, Me } from "../types";
 

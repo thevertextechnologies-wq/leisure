@@ -25,12 +25,16 @@ export async function listCheckIns(session: Session, dayParam: string | null) {
 export async function recentVisits(session: Session, clientId: string) {
   const where = { clientId, companyId: session.companyId };
   const { gte, lt } = monthRange(null, session.timezone);
-  const [total, month, latest] = await Promise.all([
+  const [total, month, latest, months] = await Promise.all([
     db.checkIn.count({ where }),
     db.checkIn.count({ where: { ...where, checkedInAt: { gte, lt } } }),
     db.checkIn.findMany({ where, select: { id: true, checkedInAt: true, location: { select: { name: true } } }, orderBy: { checkedInAt: "desc" }, take: 10 }),
+    // checkedInAt is stored as UTC without a zone, hence the double conversion.
+    db.$queryRaw<{ month: string; count: number }[]>`
+      SELECT to_char("checkedInAt" AT TIME ZONE 'UTC' AT TIME ZONE ${session.timezone}, 'YYYY-MM') AS month, COUNT(*)::int AS count
+      FROM "CheckIn" WHERE "clientId" = ${clientId} AND "companyId" = ${session.companyId} GROUP BY 1`,
   ]);
-  return { total, month, latest: latest.map((v) => ({ id: v.id, at: v.checkedInAt, location: v.location?.name ?? null })) };
+  return { total, month, months: Object.fromEntries(months.map((m) => [m.month, m.count])), latest: latest.map((v) => ({ id: v.id, at: v.checkedInAt, location: v.location?.name ?? null })) };
 }
 
 const LATEST_VISITS = 200;

@@ -36,12 +36,15 @@ const profileInput = z.object({
   locationId: text(100),
 });
 
+const monthsInput = z.number("Enter the duration").int().min(1, "At least 1 month").max(60, "At most 60 months");
+const priceInput = z.number("Enter a price").int("Use a whole number").min(0).max(100_000_000);
+
 /** A length in months with a price, or a saved plan. The end follows from the length, unless another day is given. */
 export const subscriptionInput = z
   .object({
     planId: text(100),
-    months: z.number("Enter the duration").int().min(1, "At least 1 month").max(60, "At most 60 months").nullish(),
-    price: z.number("Enter a price").int("Use a whole number").min(0).max(100_000_000).nullish(),
+    months: monthsInput.nullish(),
+    price: priceInput.nullish(),
     startDate: emptyToNull(daySchema),
     endDate: emptyToNull(daySchema),
     payment: firstPaymentInput.nullish(),
@@ -54,7 +57,11 @@ export const createClientInput = profileInput.extend({
   password: passwordSchema.optional(),
   subscription: subscriptionInput.optional(),
 });
-export const updateClientInput = profileInput.extend({ status: z.enum(["ACTIVE", "INACTIVE"]) });
+export const updateClientInput = profileInput.extend({
+  status: z.enum(["ACTIVE", "INACTIVE"]),
+  /** Corrects the newest membership. Without months it keeps its plan. */
+  membership: z.object({ months: monthsInput.nullish(), price: priceInput, startDate: daySchema, endDate: daySchema }).nullish(),
+});
 export const clientLoginInput = z.object({ password: passwordSchema });
 
 // ---------- Reading ----------
@@ -171,19 +178,27 @@ export async function getClientStats(session: Session) {
   const inState = (...states: MembershipState[]) => active.filter((c) => states.includes(c.membership.state));
   const byEnd = (a: (typeof active)[number], b: (typeof active)[number]) =>
     (a.membership.endDate ?? "").localeCompare(b.membership.endDate ?? "");
-  const month = todayIn(session.timezone).slice(0, 7);
+  const today = todayIn(session.timezone);
+  const month = today.slice(0, 7);
+  const plans = new Map<string, number>();
+  for (const { membership } of inState("ACTIVE", "EXPIRING")) plans.set(membership.planName!, (plans.get(membership.planName!) ?? 0) + 1);
   return {
     counts: {
       clients: active.length,
       running: inState("ACTIVE", "EXPIRING").length,
       expiring: inState("EXPIRING").length,
       expired: inState("EXPIRED").length,
+      upcoming: inState("UPCOMING").length,
+      none: inState("NONE").length,
       newThisMonth: clients.filter((c) => c.joinedOn.startsWith(month)).length,
       renewedThisMonth: clients.filter((c) => c.kind === "RENEWAL" && c.lastSignUp && dayIn(c.lastSignUp, session.timezone).startsWith(month)).length,
     },
     expiring: inState("EXPIRING").sort(byEnd).slice(0, 8),
     expired: inState("EXPIRED").sort(byEnd).reverse().slice(0, 8),
-    recent: clients.slice(0, 6),
+    /** Running memberships per plan, the most used first. */
+    plans: [...plans].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count),
+    /** How many end on each of the next days. */
+    ending: Array.from({ length: EXPIRING_DAYS }, (_, i) => addDays(today, i)).map((day) => ({ day, count: inState("EXPIRING").filter((c) => c.membership.endDate === day).length })),
   };
 }
 
@@ -214,6 +229,27 @@ async function attachLogin(tx: Tx, session: Session, client: { id: string; name:
 
 // ---------- Writing ----------
 
+function assertEnd(start: string, end: string) {
+  if (end < start) throw new ApiError(400, "The expiry date must be after the start date");
+  if (end > periodEnd(start, 60)) throw new ApiError(400, "At most 60 months");
+}
+
+async function correctPeriod(tx: Tx, session: Session, clientId: string, input: NonNullable<z.infer<typeof updateClientInput>["membership"]>) {
+  await tx.$queryRaw`SELECT "id" FROM "Client" WHERE "id" = ${clientId} FOR UPDATE`;
+  const [last, previous] = await tx.subscription.findMany({ where: { clientId, companyId: session.companyId }, orderBy: { startDate: "desc" }, take: 2 });
+  if (!last) throw new ApiError(400, "This client has no membership yet");
+  const { startDate, endDate, price, months } = input;
+  const planName = months ? termName(months) : last.planName;
+  if (planName === last.planName && price === last.price && startDate === toDay(last.startDate) && endDate === toDay(last.endDate)) return;
+  assertEnd(startDate, endDate);
+  if (previous && startDate <= toDay(previous.endDate)) throw new ApiError(409, `This overlaps a membership running ${toDay(previous.startDate)} to ${toDay(previous.endDate)}`);
+  await tx.subscription.update({
+    where: { id: last.id },
+    data: { planName, price, startDate: toDate(startDate), endDate: toDate(endDate), ...(planName === last.planName ? {} : { planId: null }) },
+  });
+  await audit(tx, session, "client.membership.change", clientId, `${last.planName}, ${toDay(last.startDate)} to ${toDay(last.endDate)}, ${last.price} → ${planName}, ${startDate} to ${endDate}, ${price}`);
+}
+
 async function addPeriod(tx: Tx, session: Session, clientId: string, input: z.infer<typeof subscriptionInput>) {
   // Lock the client row so two renewals at once can't create overlapping periods.
   await tx.$queryRaw`SELECT "id" FROM "Client" WHERE "id" = ${clientId} FOR UPDATE`;
@@ -230,8 +266,7 @@ async function addPeriod(tx: Tx, session: Session, clientId: string, input: z.in
   // By default a renewal continues straight after the running period.
   const start = input.startDate ?? (afterLast > today ? afterLast : today);
   const end = input.endDate ?? periodEnd(start, months);
-  if (end < start) throw new ApiError(400, "The expiry date must be after the start date");
-  if (end > periodEnd(start, 60)) throw new ApiError(400, "At most 60 months");
+  assertEnd(start, end);
 
   const overlap = await tx.subscription.findFirst({
     where: { clientId, startDate: { lte: toDate(end) }, endDate: { gte: toDate(start) } },
@@ -285,13 +320,14 @@ export async function createClient(session: Session, input: z.infer<typeof creat
 }
 
 export async function updateClient(session: Session, id: string, input: z.infer<typeof updateClientInput>) {
-  const { status, ...profile } = input;
+  const { status, membership, ...profile } = input;
   await assertLocation(session, profile.locationId);
   await db
     .$transaction(async (tx) => {
       const client = await tx.client.findFirst({ where: { id, companyId: session.companyId } });
       if (!client) throw new ApiError(404, "Client not found");
       await tx.client.update({ where: { id }, data: { ...profileData(profile), status } });
+      if (membership) await correctPeriod(tx, session, id, membership);
       if (client.userId) await syncLogin(tx, session, client.userId, { name: profile.name, email: profile.email, isActive: status === "ACTIVE" });
       await audit(tx, session, status === client.status ? "client.update" : `client.${status.toLowerCase()}`, id, profile.name);
     })

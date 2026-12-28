@@ -1219,7 +1219,7 @@ function periodEnd(start, months) {
 }
 
 // server/modules/dates.ts
-var daySchema = z4.iso.date("Enter a valid date");
+var daySchema = z4.iso.date("Enter a valid date").refine((day2) => day2 >= "1900" && day2 < "2101", "Enter a valid date");
 var todayIn = (timezone) => new Intl.DateTimeFormat("en-CA", { timeZone: timezone }).format(/* @__PURE__ */ new Date());
 function zonedTime(day2, time3, timezone) {
   const guess = /* @__PURE__ */ new Date(`${day2}T${time3}:00.000Z`);
@@ -2009,6 +2009,16 @@ async function deleteCardFile(session, cardId, id) {
   await db.attachment.delete({ where: { id } });
   await removeFiles([file]);
 }
+async function myCardCounts(session) {
+  const mine = { companyId: session.companyId, assignees: { some: { userId: session.userId } } };
+  const open = { ...mine, list: { isDone: false, board: visibleBoards(session) } };
+  const [done, all, overdue] = await Promise.all([
+    db.boardCard.count({ where: { ...mine, list: { isDone: true, board: visibleBoards(session) } } }),
+    db.boardCard.count({ where: open }),
+    db.boardCard.count({ where: { ...open, dueOn: { lt: toDate(todayIn(session.timezone)) } } })
+  ]);
+  return { done, overdue, open: all - overdue };
+}
 async function myCards(session, take) {
   const today = todayIn(session.timezone);
   const cards = await db.boardCard.findMany({
@@ -2594,12 +2604,16 @@ async function listCheckIns(session, dayParam) {
 async function recentVisits(session, clientId) {
   const where = { clientId, companyId: session.companyId };
   const { gte, lt } = monthRange(null, session.timezone);
-  const [total, month, latest] = await Promise.all([
+  const [total, month, latest, months] = await Promise.all([
     db.checkIn.count({ where }),
     db.checkIn.count({ where: { ...where, checkedInAt: { gte, lt } } }),
-    db.checkIn.findMany({ where, select: { id: true, checkedInAt: true, location: { select: { name: true } } }, orderBy: { checkedInAt: "desc" }, take: 10 })
+    db.checkIn.findMany({ where, select: { id: true, checkedInAt: true, location: { select: { name: true } } }, orderBy: { checkedInAt: "desc" }, take: 10 }),
+    // checkedInAt is stored as UTC without a zone, hence the double conversion.
+    db.$queryRaw`
+      SELECT to_char("checkedInAt" AT TIME ZONE 'UTC' AT TIME ZONE ${session.timezone}, 'YYYY-MM') AS month, COUNT(*)::int AS count
+      FROM "CheckIn" WHERE "clientId" = ${clientId} AND "companyId" = ${session.companyId} GROUP BY 1`
   ]);
-  return { total, month, latest: latest.map((v) => ({ id: v.id, at: v.checkedInAt, location: v.location?.name ?? null })) };
+  return { total, month, months: Object.fromEntries(months.map((m) => [m.month, m.count])), latest: latest.map((v) => ({ id: v.id, at: v.checkedInAt, location: v.location?.name ?? null })) };
 }
 var LATEST_VISITS = 200;
 async function listVisitMonth(session, monthParam, clientId) {
@@ -2674,10 +2688,12 @@ var profileInput = z16.object({
   joinedOn: emptyToNull(daySchema),
   locationId: text5(100)
 });
+var monthsInput = z16.number("Enter the duration").int().min(1, "At least 1 month").max(60, "At most 60 months");
+var priceInput = z16.number("Enter a price").int("Use a whole number").min(0).max(1e8);
 var subscriptionInput = z16.object({
   planId: text5(100),
-  months: z16.number("Enter the duration").int().min(1, "At least 1 month").max(60, "At most 60 months").nullish(),
-  price: z16.number("Enter a price").int("Use a whole number").min(0).max(1e8).nullish(),
+  months: monthsInput.nullish(),
+  price: priceInput.nullish(),
   startDate: emptyToNull(daySchema),
   endDate: emptyToNull(daySchema),
   payment: firstPaymentInput.nullish()
@@ -2687,7 +2703,11 @@ var createClientInput = profileInput.extend({
   password: passwordSchema.optional(),
   subscription: subscriptionInput.optional()
 });
-var updateClientInput = profileInput.extend({ status: z16.enum(["ACTIVE", "INACTIVE"]) });
+var updateClientInput = profileInput.extend({
+  status: z16.enum(["ACTIVE", "INACTIVE"]),
+  /** Corrects the newest membership. Without months it keeps its plan. */
+  membership: z16.object({ months: monthsInput.nullish(), price: priceInput, startDate: daySchema, endDate: daySchema }).nullish()
+});
 var clientLoginInput = z16.object({ password: passwordSchema });
 function membershipOf(subscriptions, today) {
   const periods = subscriptions.map((s) => ({ planName: s.planName, start: toDay(s.startDate), end: toDay(s.endDate) })).sort((a, b) => a.start.localeCompare(b.start));
@@ -2789,19 +2809,27 @@ async function getClientStats(session) {
   const active = clients.filter((c) => c.status === "ACTIVE");
   const inState = (...states) => active.filter((c) => states.includes(c.membership.state));
   const byEnd = (a, b) => (a.membership.endDate ?? "").localeCompare(b.membership.endDate ?? "");
-  const month = todayIn(session.timezone).slice(0, 7);
+  const today = todayIn(session.timezone);
+  const month = today.slice(0, 7);
+  const plans = /* @__PURE__ */ new Map();
+  for (const { membership } of inState("ACTIVE", "EXPIRING")) plans.set(membership.planName, (plans.get(membership.planName) ?? 0) + 1);
   return {
     counts: {
       clients: active.length,
       running: inState("ACTIVE", "EXPIRING").length,
       expiring: inState("EXPIRING").length,
       expired: inState("EXPIRED").length,
+      upcoming: inState("UPCOMING").length,
+      none: inState("NONE").length,
       newThisMonth: clients.filter((c) => c.joinedOn.startsWith(month)).length,
       renewedThisMonth: clients.filter((c) => c.kind === "RENEWAL" && c.lastSignUp && dayIn(c.lastSignUp, session.timezone).startsWith(month)).length
     },
     expiring: inState("EXPIRING").sort(byEnd).slice(0, 8),
     expired: inState("EXPIRED").sort(byEnd).reverse().slice(0, 8),
-    recent: clients.slice(0, 6)
+    /** Running memberships per plan, the most used first. */
+    plans: [...plans].map(([name2, count]) => ({ name: name2, count })).sort((a, b) => b.count - a.count),
+    /** How many end on each of the next days. */
+    ending: Array.from({ length: EXPIRING_DAYS }, (_, i) => addDays(today, i)).map((day2) => ({ day: day2, count: inState("EXPIRING").filter((c) => c.membership.endDate === day2).length }))
   };
 }
 async function setClientLogin(session, id, password) {
@@ -2822,6 +2850,25 @@ async function attachLogin(tx, session, client, passwordHash) {
   await audit(tx, session, "client.login.create", client.id, client.email ?? void 0);
   return outcome;
 }
+function assertEnd(start, end) {
+  if (end < start) throw new ApiError(400, "The expiry date must be after the start date");
+  if (end > periodEnd(start, 60)) throw new ApiError(400, "At most 60 months");
+}
+async function correctPeriod(tx, session, clientId, input) {
+  await tx.$queryRaw`SELECT "id" FROM "Client" WHERE "id" = ${clientId} FOR UPDATE`;
+  const [last, previous] = await tx.subscription.findMany({ where: { clientId, companyId: session.companyId }, orderBy: { startDate: "desc" }, take: 2 });
+  if (!last) throw new ApiError(400, "This client has no membership yet");
+  const { startDate, endDate, price, months } = input;
+  const planName = months ? termName(months) : last.planName;
+  if (planName === last.planName && price === last.price && startDate === toDay(last.startDate) && endDate === toDay(last.endDate)) return;
+  assertEnd(startDate, endDate);
+  if (previous && startDate <= toDay(previous.endDate)) throw new ApiError(409, `This overlaps a membership running ${toDay(previous.startDate)} to ${toDay(previous.endDate)}`);
+  await tx.subscription.update({
+    where: { id: last.id },
+    data: { planName, price, startDate: toDate(startDate), endDate: toDate(endDate), ...planName === last.planName ? {} : { planId: null } }
+  });
+  await audit(tx, session, "client.membership.change", clientId, `${last.planName}, ${toDay(last.startDate)} to ${toDay(last.endDate)}, ${last.price} \u2192 ${planName}, ${startDate} to ${endDate}, ${price}`);
+}
 async function addPeriod(tx, session, clientId, input) {
   await tx.$queryRaw`SELECT "id" FROM "Client" WHERE "id" = ${clientId} FOR UPDATE`;
   const plan = input.planId ? await tx.membershipPlan.findFirst({ where: { id: input.planId, companyId: session.companyId, isActive: true } }) : null;
@@ -2834,8 +2881,7 @@ async function addPeriod(tx, session, clientId, input) {
   const afterLast = last ? addDays(toDay(last.endDate), 1) : today;
   const start = input.startDate ?? (afterLast > today ? afterLast : today);
   const end = input.endDate ?? periodEnd(start, months);
-  if (end < start) throw new ApiError(400, "The expiry date must be after the start date");
-  if (end > periodEnd(start, 60)) throw new ApiError(400, "At most 60 months");
+  assertEnd(start, end);
   const overlap = await tx.subscription.findFirst({
     where: { clientId, startDate: { lte: toDate(end) }, endDate: { gte: toDate(start) } }
   });
@@ -2880,12 +2926,13 @@ async function createClient(session, input) {
   }).catch(emailTaken);
 }
 async function updateClient(session, id, input) {
-  const { status: status2, ...profile } = input;
+  const { status: status2, membership, ...profile } = input;
   await assertLocation(session, profile.locationId);
   await db.$transaction(async (tx) => {
     const client = await tx.client.findFirst({ where: { id, companyId: session.companyId } });
     if (!client) throw new ApiError(404, "Client not found");
     await tx.client.update({ where: { id }, data: { ...profileData(profile), status: status2 } });
+    if (membership) await correctPeriod(tx, session, id, membership);
     if (client.userId) await syncLogin(tx, session, client.userId, { name: profile.name, email: profile.email, isActive: status2 === "ACTIVE" });
     await audit(tx, session, status2 === client.status ? "client.update" : `client.${status2.toLowerCase()}`, id, profile.name);
   }).catch(emailTaken);
@@ -2922,6 +2969,56 @@ async function deleteSubscription(session, clientId, id) {
   });
 }
 
+// server/modules/reports.ts
+var MONTHS = 6;
+var VISIT_DAYS = 30;
+async function getGrowth(session) {
+  const { companyId, timezone } = session;
+  const today = todayIn(timezone);
+  const [year, month] = today.split("-").map(Number);
+  const months = Array.from({ length: MONTHS }, (_, i) => new Date(Date.UTC(year, month - MONTHS + i, 1)).toISOString().slice(0, 7));
+  const monthStart = toDate(`${today.slice(0, 7)}-01`);
+  const [income, joined, renewed, methods] = await Promise.all([
+    db.$queryRaw`
+      SELECT to_char("paidOn", 'YYYY-MM') AS month, SUM("amount")::float8 AS amount, SUM("vat")::float8 AS vat
+      FROM "Payment" WHERE "companyId" = ${companyId} AND "voidedAt" IS NULL AND "paidOn" >= ${toDate(`${months[0]}-01`)} GROUP BY 1`,
+    db.$queryRaw`
+      SELECT to_char("joinedOn", 'YYYY-MM') AS month, COUNT(*)::int AS count
+      FROM "Client" WHERE "companyId" = ${companyId} AND "joinedOn" >= ${toDate(`${months[0]}-01`)} GROUP BY 1`,
+    db.$queryRaw`
+      SELECT to_char(s."createdAt" AT TIME ZONE 'UTC' AT TIME ZONE ${timezone}, 'YYYY-MM') AS month, COUNT(*)::int AS count
+      FROM "Subscription" s WHERE s."companyId" = ${companyId} AND s."createdAt" >= ${zonedTime(`${months[0]}-01`, "00:00", timezone)}
+        AND EXISTS (SELECT 1 FROM "Subscription" e WHERE e."clientId" = s."clientId" AND e."startDate" < s."startDate") GROUP BY 1`,
+    db.payment.groupBy({ by: ["method"], where: { companyId, voidedAt: null, paidOn: { gte: monthStart } }, _sum: { amount: true } })
+  ]);
+  return {
+    months: months.map((m) => {
+      const row = income.find((i) => i.month === m);
+      return { month: m, amount: row?.amount ?? 0, vat: row?.vat ?? 0, joined: joined.find((j) => j.month === m)?.count ?? 0, renewed: renewed.find((j) => j.month === m)?.count ?? 0 };
+    }),
+    methods: methods.map((m) => ({ method: m.method, amount: m._sum.amount ?? 0 })).sort((a, b) => b.amount - a.amount)
+  };
+}
+async function getReports(session) {
+  const { companyId, timezone } = session;
+  const visitsFrom = zonedTime(addDays(todayIn(timezone), 1 - VISIT_DAYS), "00:00", timezone);
+  const [growth, hours, visitors] = await Promise.all([
+    getGrowth(session),
+    // checkedInAt is stored as UTC without a zone, hence the double conversion.
+    db.$queryRaw`
+      SELECT EXTRACT(HOUR FROM "checkedInAt" AT TIME ZONE 'UTC' AT TIME ZONE ${timezone})::int AS hour, COUNT(*)::int AS count
+      FROM "CheckIn" WHERE "companyId" = ${companyId} AND "checkedInAt" >= ${visitsFrom} GROUP BY 1 ORDER BY 1`,
+    db.checkIn.groupBy({ by: ["clientId"], where: { companyId, checkedInAt: { gte: visitsFrom } } })
+  ]);
+  return {
+    ...growth,
+    hours,
+    visits: hours.reduce((sum, h) => sum + h.count, 0),
+    visitors: visitors.length,
+    visitDays: VISIT_DAYS
+  };
+}
+
 // server/modules/dashboard.ts
 var plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 async function getVisits(session, today) {
@@ -2929,14 +3026,16 @@ async function getVisits(session, today) {
   const from = addDays(today, -6);
   const rows = await db.checkIn.findMany({
     where: { companyId, checkedInAt: { gte: zonedTime(from, "00:00", timezone) } },
-    select: { checkedInAt: true, client: { select: { name: true } }, location: { select: { name: true } } },
-    orderBy: { checkedInAt: "desc" }
+    select: { checkedInAt: true, location: { select: { name: true } } }
   });
   const byDay = /* @__PURE__ */ new Map();
   const byPlace = /* @__PURE__ */ new Map();
+  const hours = Array(24).fill(0);
+  const hourOf = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", hourCycle: "h23", timeZone: timezone });
   for (const row of rows) {
     const day2 = dayIn(row.checkedInAt, timezone);
     byDay.set(day2, (byDay.get(day2) ?? 0) + 1);
+    if (day2 === today) hours[Number(hourOf.format(row.checkedInAt))]++;
     const place = row.location?.name ?? "No location";
     byPlace.set(place, (byPlace.get(place) ?? 0) + 1);
   }
@@ -2944,7 +3043,8 @@ async function getVisits(session, today) {
     today: byDay.get(today) ?? 0,
     trend: Array.from({ length: 7 }, (_, i) => addDays(from, i)).map((day2) => ({ day: day2, count: byDay.get(day2) ?? 0 })),
     places: [...byPlace].map(([name2, count]) => ({ name: name2, count })).sort((a, b) => b.count - a.count),
-    arrivals: rows.filter((r) => dayIn(r.checkedInAt, timezone) === today).slice(0, 8).map((r) => ({ at: r.checkedInAt, person: r.client.name, place: r.location?.name ?? null }))
+    /** 24 numbers, from midnight. */
+    hours
   };
 }
 async function getIncome(session, today) {
@@ -2959,18 +3059,21 @@ var expiringDocuments = (session, today) => {
   const soon = { lte: toDate(addDays(today, 30)) };
   return db.staff.count({ where: { companyId: session.companyId, isActive: true, OR: [{ emiratesIdExpiry: soon }, { visaExpiry: soon }, { certificateExpiry: soon }] } });
 };
+var when = (condition, load) => condition ? load() : Promise.resolve(null);
 async function getDashboard(session) {
   const { companyId, modules, role } = session;
   const today = todayIn(session.timezone);
   const isDesk2 = DESK.includes(role);
   const isManager = MANAGERS.includes(role);
-  const when = (condition, load) => condition ? load() : Promise.resolve(null);
   const week = when(COACHES.includes(role) && modules.includes("training"), () => listTraining(session, today));
-  const [clients, visits2, income, owing, classes, training, cards, waiting, urgent, documents, onDuty, unread] = await Promise.all([
+  const [clients, visits2, income, money2, classes, training, cards, waiting, urgent, documents, onDuty, unread] = await Promise.all([
     when(isDesk2, () => getClientStats(session)),
     when(isDesk2 && modules.includes("checkins"), () => getVisits(session, today)),
     when(REPORTS.includes(role) && modules.includes("payments"), () => getIncome(session, today)),
-    when(MONEY.includes(role) && modules.includes("payments"), async () => (await listPayments(session)).owing),
+    when(MONEY.includes(role) && modules.includes("payments"), async () => {
+      const { owing, totals } = await listPayments(session);
+      return { owing: owing.length, received: totals.received, due: totals.due };
+    }),
     when(COACHES.includes(role) && modules.includes("classes"), async () => (await listClasses(session, today)).classes.filter((c) => !c.cancelledAt && (!isDesk2 || c.day === today)).slice(0, 12)),
     week.then((w) => w && w.sessions.filter((s) => !isDesk2 || s.day === today).slice(0, 12)),
     when(modules.includes("tasks"), () => myCards(session, 8)),
@@ -2989,20 +3092,40 @@ async function getDashboard(session) {
   ]);
   const plan = await week;
   const now2 = /* @__PURE__ */ new Date();
-  const myClients = plan && role === "TRAINER" ? plan.clients.map((c) => ({ id: c.id, name: c.name, photoUrl: c.photoUrl, goal: c.goal, next: plan.sessions.find((s) => s.client.id === c.id && s.status === "PLANNED" && s.startsAt > now2)?.startsAt ?? null })) : null;
-  const trainers = plan && isManager ? plan.trainers.map((trainer2) => ({ ...trainer2, clients: plan.clients.filter((c) => c.trainerId === trainer2.id).map((c) => c.name), sessions: plan.sessions.filter((s) => s.trainer?.id === trainer2.id).length })) : null;
+  const myClients = plan && role === "TRAINER" ? { total: plan.clients.length, planned: plan.clients.filter((c) => plan.sessions.some((s) => s.client.id === c.id && s.status === "PLANNED" && s.startsAt > now2)).length } : null;
+  const sessionDays = plan && Array.from({ length: 7 }, (_, i) => addDays(today, i)).map((day2) => ({ day: day2, count: plan.sessions.filter((s) => s.day === day2).length }));
+  const trainers = plan && isManager ? plan.trainers.map((trainer2) => ({ ...trainer2, clients: plan.clients.filter((c) => c.trainerId === trainer2.id).length, sessions: plan.sessions.filter((s) => s.trainer?.id === trainer2.id).length })) : null;
   const alerts = [];
   const alert = (count, level, title2, detail, href) => {
-    if (count) alerts.push({ level, title: title2(count), detail, href });
+    if (count) alerts.push({ level, title: title2(count), detail, href, count });
   };
   alert(urgent, "high", (n) => plural(n, "urgent ticket"), "Not resolved yet", "/tickets");
   alert(waiting, "high", (n) => `${plural(n, "client")} waiting for a reply`, "Answer their tickets", "/tickets");
   alert(cards?.filter((c) => c.overdue).length, "high", (n) => `${plural(n, "task")} of yours overdue`, "Finish or move the due date", "/boards");
   alert(documents, "high", (n) => `Documents of ${plural(n, "staff member")} expire`, "Within 30 days, or already expired", "/staff");
-  alert(owing?.length, "medium", (n) => `${plural(n, "client")} still to pay`, "Open payments to see the amounts", "/payments");
+  alert(money2?.owing, "medium", (n) => `${plural(n, "client")} still to pay`, "Open payments to see the amounts", "/payments");
   alert(clients?.counts.expiring, "medium", (n) => `${plural(n, "membership")} ending within 7 days`, "Call them to renew", "/clients");
   alert(unread, "info", (n) => plural(n, "unread message"), "From your team", "/chat");
-  return { clients, visits: visits2, income, classes, training, cards, onDuty, alerts, myClients, trainers };
+  return { clients, visits: visits2, income, money: money2, classes, training, cards, onDuty, alerts, myClients, sessionDays, trainers };
+}
+async function getCommandCentre(session) {
+  const { companyId, modules, role } = session;
+  const withMoney = modules.includes("payments");
+  const [dashboard, growth, tasks, tickets, staff] = await Promise.all([
+    getDashboard(session),
+    when(REPORTS.includes(role), async () => {
+      const { months, methods } = await getGrowth(session);
+      return { months: months.map(({ month, amount: amount2, joined, renewed }) => ({ month, amount: withMoney ? amount2 : 0, joined, renewed })), methods: withMoney ? methods : null };
+    }),
+    when(modules.includes("tasks"), () => myCardCounts(session)),
+    when(DESK.includes(role) && modules.includes("tickets"), async () => {
+      const rows = await db.ticket.groupBy({ by: ["status"], where: { companyId }, _count: true });
+      const count = (status2) => rows.find((r) => r.status === status2)?._count ?? 0;
+      return { open: count("OPEN"), inProgress: count("IN_PROGRESS"), resolved: count("RESOLVED") };
+    }),
+    when(MANAGERS.includes(role) && modules.includes("attendance"), () => db.staff.count({ where: { companyId, isActive: true } }))
+  ]);
+  return { ...dashboard, growth, tasks, tickets, staff, at: /* @__PURE__ */ new Date() };
 }
 async function getBadges(session) {
   const { companyId, modules, role } = session;
@@ -3375,47 +3498,6 @@ async function peopleCodes(session) {
   }
   const codeOf = (id) => people.find((p) => id && (p.clientId === id || p.staffId === id || p.userId === id))?.code ?? null;
   return { mask, restore, find, codeOf };
-}
-
-// server/modules/reports.ts
-var MONTHS = 6;
-var VISIT_DAYS = 30;
-async function getReports(session) {
-  const { companyId, timezone } = session;
-  const today = todayIn(timezone);
-  const [year, month] = today.split("-").map(Number);
-  const months = Array.from({ length: MONTHS }, (_, i) => new Date(Date.UTC(year, month - MONTHS + i, 1)).toISOString().slice(0, 7));
-  const monthStart = toDate(`${today.slice(0, 7)}-01`);
-  const visitsFrom = zonedTime(addDays(today, 1 - VISIT_DAYS), "00:00", timezone);
-  const [income, joined, renewed, methods, hours, visitors] = await Promise.all([
-    db.$queryRaw`
-      SELECT to_char("paidOn", 'YYYY-MM') AS month, SUM("amount")::float8 AS amount, SUM("vat")::float8 AS vat
-      FROM "Payment" WHERE "companyId" = ${companyId} AND "voidedAt" IS NULL AND "paidOn" >= ${toDate(`${months[0]}-01`)} GROUP BY 1`,
-    db.$queryRaw`
-      SELECT to_char("joinedOn", 'YYYY-MM') AS month, COUNT(*)::int AS count
-      FROM "Client" WHERE "companyId" = ${companyId} AND "joinedOn" >= ${toDate(`${months[0]}-01`)} GROUP BY 1`,
-    db.$queryRaw`
-      SELECT to_char(s."createdAt" AT TIME ZONE 'UTC' AT TIME ZONE ${timezone}, 'YYYY-MM') AS month, COUNT(*)::int AS count
-      FROM "Subscription" s WHERE s."companyId" = ${companyId} AND s."createdAt" >= ${zonedTime(`${months[0]}-01`, "00:00", timezone)}
-        AND EXISTS (SELECT 1 FROM "Subscription" e WHERE e."clientId" = s."clientId" AND e."startDate" < s."startDate") GROUP BY 1`,
-    db.payment.groupBy({ by: ["method"], where: { companyId, voidedAt: null, paidOn: { gte: monthStart } }, _sum: { amount: true } }),
-    // checkedInAt is stored as UTC without a zone, hence the double conversion.
-    db.$queryRaw`
-      SELECT EXTRACT(HOUR FROM "checkedInAt" AT TIME ZONE 'UTC' AT TIME ZONE ${timezone})::int AS hour, COUNT(*)::int AS count
-      FROM "CheckIn" WHERE "companyId" = ${companyId} AND "checkedInAt" >= ${visitsFrom} GROUP BY 1 ORDER BY 1`,
-    db.checkIn.groupBy({ by: ["clientId"], where: { companyId, checkedInAt: { gte: visitsFrom } } })
-  ]);
-  return {
-    months: months.map((m) => {
-      const row = income.find((i) => i.month === m);
-      return { month: m, amount: row?.amount ?? 0, vat: row?.vat ?? 0, joined: joined.find((j) => j.month === m)?.count ?? 0, renewed: renewed.find((j) => j.month === m)?.count ?? 0 };
-    }),
-    methods: methods.map((m) => ({ method: m.method, amount: m._sum.amount ?? 0 })).sort((a, b) => b.amount - a.amount),
-    hours,
-    visits: hours.reduce((sum, h) => sum + h.count, 0),
-    visitors: visitors.length,
-    visitDays: VISIT_DAYS
-  };
 }
 
 // server/modules/assistant.ts
@@ -3832,7 +3914,7 @@ var routes = [
   { method: "PUT", pattern: "/locations/:id", access: OWNER, handle: async ({ session, params, body: body3 }) => saveLocation(session, params.id, locationInput.parse(await body3())) },
   { method: "DELETE", pattern: "/locations/:id", access: OWNER, handle: ({ session, params }) => deleteLocation(session, params.id) },
   // Clients and plans of the active organization
-  { method: "GET", pattern: "/dashboard", access: TEAM, handle: ({ session }) => getDashboard(session) },
+  { method: "GET", pattern: "/dashboard", access: TEAM, handle: ({ session }) => getCommandCentre(session) },
   { method: "GET", pattern: "/clients", access: DESK, handle: ({ session }) => listClients(session) },
   { method: "POST", pattern: "/clients", access: DESK, handle: async ({ session, body: body3 }) => createClient(session, createClientInput.parse(await body3())) },
   { method: "GET", pattern: "/clients/:id", access: DESK, handle: ({ session, params }) => getClient(session, params.id) },

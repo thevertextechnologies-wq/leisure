@@ -102,7 +102,9 @@ test("attendance: only at a location, corrections by a manager", async () => {
   const plan = (await call("POST", "/plans", { cookie: owner, body: { name: "Month", price: 100, durationMonths: 1 } })).data.id;
   await call("POST", `/clients/${clientId}/subscriptions`, { cookie: as("Rida"), body: { planId: plan } });
   assert.equal((await call("POST", "/my/checkin", { cookie: client, body: here })).data.location, "Marina");
-  assert.deepEqual((await get("/dashboard")).visits.places, [{ name: "Marina", count: 1 }]);
+  const { visits } = await get("/dashboard");
+  assert.deepEqual(visits.places, [{ name: "Marina", count: 1 }]);
+  assert.deepEqual([visits.hours.length, visits.hours.reduce((a: number, b: number) => a + b, 0)], [24, visits.today]);
 });
 
 test("training: a trainer reaches only their own clients", async () => {
@@ -155,13 +157,17 @@ test("accountant and gym staff: own tools, no clients' profiles", async () => {
   await db.client.update({ where: { id: clientId }, data: { trainerId: people.Tariq.staff } });
   await db.payment.deleteMany(); // a client with payments can not be deleted, which a later test does
   // A trainer sees their own clients, a manager who looks after whom.
-  assert.deepEqual((await get("/dashboard", as("Tariq"))).myClients.map((c: any) => c.name), ["Hina"]);
-  assert.deepEqual((await get("/dashboard", as("Usman"))).myClients, []);
-  assert.deepEqual((await get("/dashboard")).trainers.find((x: any) => x.name === "Tariq").clients, ["Hina"]);
+  assert.deepEqual((await get("/dashboard", as("Tariq"))).myClients.total, 1);
+  assert.deepEqual((await get("/dashboard", as("Usman"))).myClients, { total: 0, planned: 0 });
+  assert.deepEqual((await get("/dashboard")).trainers.find((x: any) => x.name === "Tariq").clients, 1);
   assert.equal((await get("/dashboard", as("Rida"))).trainers, null);
   const board = await get("/dashboard", as("Bilal"));
   assert.deepEqual([board.clients, board.income, board.classes, board.training, board.onDuty], [null, null, null, null, null]);
-  assert.ok((await get("/dashboard", as("Adil"))).income);
+  assert.deepEqual([board.growth, board.money, board.tickets, board.staff, board.visits], [null, null, null, null, null]);
+  const books = await get("/dashboard", as("Adil"));
+  assert.ok(books.income && books.growth.methods && books.money);
+  assert.deepEqual([books.clients, books.tickets, books.staff], [null, null, null]);
+  assert.deepEqual([(await get("/dashboard", as("Rida"))).growth, (await get("/dashboard", as("Tariq"))).growth], [null, null]);
   // Same rank or higher can't be handed out by an accountant, and staff can't see each other's hours.
   assert.equal(await status("POST", `/staff/${people.Bilal.staff}/login`, as("Adil"), { role: "MANAGER" }), 403);
 

@@ -4,7 +4,8 @@ import { toDate } from "../../shared/dates.js";
 
 export { addDays, daysBetween, periodEnd, toDate, toDay } from "../../shared/dates.js";
 
-export const daySchema = z.iso.date("Enter a valid date");
+/** A half-typed year such as 0023 is refused. */
+export const daySchema = z.iso.date("Enter a valid date").refine((day) => day >= "1900" && day < "2101", "Enter a valid date");
 
 /** Today's calendar day where the organization is. */
 export const todayIn = (timezone: string) => new Intl.DateTimeFormat("en-CA", { timeZone: timezone }).format(new Date());

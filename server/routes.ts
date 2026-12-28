@@ -7,7 +7,7 @@ import { db } from "./db.js";
 import { COACHES, DESK, MANAGERS, MONEY, REPORTS, TEAM, type ModuleKey, type Role } from "../shared/config.js";
 import { listActivity } from "./modules/activity.js";
 import * as attendance from "./modules/attendance.js";
-import { getBadges, getDashboard } from "./modules/dashboard.js";
+import { getBadges, getCommandCentre } from "./modules/dashboard.js";
 import * as locations from "./modules/locations.js";
 import * as checkins from "./modules/checkins.js";
 import * as classes from "./modules/classes.js";
@@ -145,7 +145,7 @@ export const routes: Route[] = [
   { method: "DELETE", pattern: "/locations/:id", access: OWNER, handle: ({ session, params }) => locations.deleteLocation(session, params.id) },
 
   // Clients and plans of the active organization
-  { method: "GET", pattern: "/dashboard", access: TEAM, handle: ({ session }) => getDashboard(session) },
+  { method: "GET", pattern: "/dashboard", access: TEAM, handle: ({ session }) => getCommandCentre(session) },
   { method: "GET", pattern: "/clients", access: DESK, handle: ({ session }) => clients.listClients(session) },
   { method: "POST", pattern: "/clients", access: DESK, handle: async ({ session, body }) => clients.createClient(session, clients.createClientInput.parse(await body())) },
   { method: "GET", pattern: "/clients/:id", access: DESK, handle: ({ session, params }) => clients.getClient(session, params.id) },

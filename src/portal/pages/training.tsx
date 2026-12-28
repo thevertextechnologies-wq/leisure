@@ -3,7 +3,8 @@ import { ChevronLeft, ChevronRight, Dumbbell, Plus, Target } from "lucide-react"
 import { DESK } from "../../../shared/config";
 import { api, useApi } from "../api";
 import { t } from "../i18n";
-import { Avatar, Badge, Button, Card, clock, ConfirmModal, day as formatDay, Empty, Field, Form, Input, Loading, Modal, PageHeader, Select, shiftDay, Textarea, TextButton, today, weekday, DateInput } from "../components/ui";
+import { DateInput } from "../components/calendar";
+import { Avatar, Badge, Button, Card, clock, ConfirmModal, day as formatDay, Empty, Field, Form, Input, Loading, Modal, PageHeader, Select, shiftDay, Textarea, TextButton, today, weekday } from "../components/ui";
 import type { Me, Option, TrainingInfo, TrainingRow } from "../types";
 
 const statuses = { PLANNED: [t("Planned"), "blue"], DONE: [t("Done"), "green"], MISSED: [t("Missed"), "red"] } as const;

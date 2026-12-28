@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { Plus } from "lucide-react";
 import { MANAGERS, subscriptionTerms, termName } from "../../../shared/config";
-import { api, useApi } from "../api";
+import { api, LIVE, useApi, usePolling } from "../api";
 import { t } from "../i18n";
+import { ClientsGraphs } from "../components/client-graphs";
 import { Avatar, Badge, Button, Card, ConfirmModal, day, Empty, Field, Form, Input, KindBadge, Loading, minor, Modal, money, months, PageHeader, planLabel, Select, StateBadge } from "../components/ui";
 import { Link } from "../router";
 import type { ClientRow, Me, Plan } from "../types";
@@ -83,7 +84,8 @@ function matches(c: ClientRow, filter: Filter) {
 }
 
 export function ClientsPage({ me, onAdd }: { me: Me; onAdd: () => void }) {
-  const { data, error } = useApi<ClientRow[]>("/clients");
+  const { data, error, reload } = useApi<ClientRow[]>("/clients");
+  usePolling(reload, LIVE);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<Filter>("ALL");
   const q = search.trim().toLowerCase();
@@ -91,11 +93,15 @@ export function ClientsPage({ me, onAdd }: { me: Me; onAdd: () => void }) {
 
   return (
     <>
-      <PageHeader title={t("Clients")} action={<Button variant="primary" onClick={onAdd}><Plus size={16} /> {t("Add client")}</Button>} />
+      <PageHeader title={t("Clients")} action={<>
+        <Input aria-label={t("Search clients")} type="search" placeholder={t("Search name, email or phone")} value={search} onChange={(e) => setSearch(e.target.value)} className="mt-0! w-full sm:w-80!" />
+        <Button variant="primary" onClick={onAdd}><Plus size={16} /> {t("Add client")}</Button>
+      </>} />
+      {/* While searching, the results move up to the search bar. */}
+      {data && data.length > 0 && !q && <ClientsGraphs me={me} clients={data} />}
       {!data ? <Loading error={error} /> : (
         <Card>
           <div className="mb-4 flex flex-wrap gap-3">
-            <Input aria-label={t("Search clients")} type="search" placeholder={t("Search name, email or phone")} value={search} onChange={(e) => setSearch(e.target.value)} className="mt-0! max-w-sm flex-1" />
             <Select aria-label={t("Filter clients")} value={filter} onChange={(e) => setFilter(e.target.value as Filter)} className="mt-0! w-auto!">
               {Object.entries(filters).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
             </Select>

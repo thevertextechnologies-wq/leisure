@@ -4,48 +4,62 @@ import { paymentMethods, subscriptionTerms, termName } from "../../../shared/con
 import { addDays, daysBetween, periodEnd } from "../../../shared/dates";
 import { useApi } from "../api";
 import { t } from "../i18n";
-import type { Me, Membership, Plan } from "../types";
-import { buttonClass, DateInput, day, Field, Input, minor, money, planLabel, Select, today } from "./ui";
+import type { Me, Membership, Period, Plan } from "../types";
+import { DateInput } from "./calendar";
+import { buttonClass, day, Field, Input, minor, money, planLabel, Select, today } from "./ui";
 
 /** The price saved for a length under "Subscriptions". */
 export const savedPrice = (plans: Plan[] | undefined, length: number) => plans?.find((p) => p.isActive && p.name === termName(length));
 
-/** Length, price, dates and the money paid now. Read the values back with subscriptionBody(). */
-export function SubscriptionFields({ me, optional, start, renewal, credit = 0 }: { me: Me; optional?: boolean; start: string; renewal?: boolean; credit?: number }) {
+/** The length a saved membership was sold for; its last day may have been moved. */
+const lengthOf = (p: Period) => subscriptionTerms.find((term) => term.name === p.planName)?.months ?? Number(/^(\d+) months$/.exec(p.planName)?.[1] ?? 0);
+
+/**
+ * Length, price, dates and the money paid now. Read the values back with subscriptionBody().
+ * The expiry is worked out again whenever the joining date, the start or the length changes. `current` corrects a saved membership.
+ */
+export function SubscriptionFields({ me, optional, start, renewal, credit = 0, current }: { me: Me; optional?: boolean; start: string; renewal?: boolean; credit?: number; current?: Period }) {
   const { currency, timezone, modules } = me.user;
   const { data: plans } = useApi<Plan[]>("/plans");
-  const [term, setTerm] = useState(optional ? "" : "1");
-  const [other, setOther] = useState("2");
-  const [typedPrice, setPrice] = useState<string | null>(null);
-  const [typedStart, setStart] = useState<string | null>(null);
-  const [typedEnd, setEnd] = useState<string | null>(null);
+  const sold = current ? lengthOf(current) : 1;
+  // "keep": a plan with its own name, from before.
+  const [term, setTerm] = useState(!sold ? "keep" : subscriptionTerms.some((x) => x.months === sold) ? String(sold) : "other");
+  const [other, setOther] = useState(String(sold > 1 ? sold : 2));
+  const [typedPrice, setPrice] = useState<string | null>(current ? String(current.price) : null);
+  // A typed day counts only for the dates and the length it was typed for.
+  const [typedStart, setStart] = useState<{ base: string; day: string } | null>(null);
+  const from = (typedStart?.base === start && typedStart.day) || start;
+  const basis = `${term} ${other} ${from}`;
+  const [typedEnd, setEnd] = useState(current ? { basis, day: current.endDate } : null);
   const [paid, setPaid] = useState("");
-  const length = Number(term === "other" ? other : term);
-  const from = typedStart || start;
-  const until = length >= 1 && length <= 60 ? periodEnd(from, length) : "";
-  const price = typedPrice ?? String(savedPrice(plans, length)?.price ?? "");
+  const length = term === "keep" ? 0 : Number(term === "other" ? other : term);
+  const counted = current && term === "keep" ? sameLength(current, from) : length >= 1 && length <= 60 ? periodEnd(from, length) : "";
+  const moved = typedEnd?.basis === basis && typedEnd.day !== counted;
+  const until = moved ? typedEnd.day : counted;
+  const price = typedPrice ?? String(savedPrice(plans, length)?.price ?? current?.price ?? "");
   const left = Number(price || 0) * 100 - credit - Math.round(Number(paid || 0) * 100);
-  const withPayments = modules.includes("payments");
-  const choose = (value: string) => { setTerm(value); setPrice(null); setEnd(null); };
+  const withPayments = modules.includes("payments") && !current;
+  const choose = (value: string) => { setTerm(value); setPrice(value === "keep" && current ? String(current.price) : null); };
 
   return (
     <div className="space-y-4">
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label={t("Subscription")}>
           <Select name="term" required={!optional} value={term} onChange={(e) => choose(e.target.value)}>
+            {current && !sold && <option value="keep">{current.planName}</option>}
             {optional && <option value="">{t("No membership yet")}</option>}
             {subscriptionTerms.map(({ months: n, name }) => { const saved = savedPrice(plans, n); return <option key={n} value={n}>{planLabel(name)}{saved && `, ${money(saved.price, currency)}`}</option>; })}
             <option value="other">{t("Another length")}</option>
           </Select>
         </Field>
-        {term === "other" && <Field label={t("Months")}><Input name="months" type="number" min={1} max={60} step={1} required value={other} onChange={(e) => { setOther(e.target.value); setEnd(null); }} /></Field>}
+        {term === "other" && <Field label={t("Months")}><Input name="months" type="number" min={1} max={60} step={1} required value={other} onChange={(e) => setOther(e.target.value)} /></Field>}
         {term && <Field label={t("Price ({currency})", { currency })} hint={t("Change it for a discount.")}><Input name="price" type="number" min={0} step={1} required value={price} onChange={(e) => setPrice(e.target.value)} /></Field>}
       </div>
       {term && (
         <>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label={t("Starts on")}><DateInput name="startDate" required value={from} onChange={(next) => { setStart(next); setEnd(null); }} /></Field>
-            <Field label={t("Expires on")} hint={typedEnd ? undefined : t("Counted from the start date. You can change it.")}><DateInput name="endDate" required min={from} value={typedEnd ?? until} onChange={setEnd} /></Field>
+            <Field label={t("Starts on")}><DateInput name="startDate" required value={from} onChange={(day) => setStart({ base: start, day })} /></Field>
+            <Field label={t("Expires on")} hint={moved ? t("Changed by hand. The plan would end on {date}.", { date: day(counted) }) : from && until && t("{n} days, counted from the start date.", { n: daysBetween(from, until) + 1 })}><DateInput name="endDate" required min={from} value={until} onChange={(day) => setEnd({ basis, day })} /></Field>
           </div>
           {withPayments && (
             <div className="glass-inset space-y-4 rounded-2xl p-4">
@@ -68,11 +82,17 @@ export function SubscriptionFields({ me, optional, start, renewal, credit = 0 }:
   );
 }
 
+/** A plan of unknown length moves with its start: as many months, or else as many days. */
+function sameLength(p: Period, from: string) {
+  const n = Array.from({ length: 60 }, (_, i) => i + 1).find((months) => periodEnd(p.startDate, months) === p.endDate);
+  return n ? periodEnd(from, n) : addDays(from, daysBetween(p.startDate, p.endDate));
+}
+
 export function subscriptionBody(v: Record<string, string>) {
   if (!v.term) return undefined;
   const paid = Number(v.paid || 0);
   return {
-    months: Number(v.term === "other" ? v.months : v.term), price: Number(v.price), startDate: v.startDate, endDate: v.endDate,
+    ...(v.term === "keep" ? {} : { months: Number(v.term === "other" ? v.months : v.term) }), price: Number(v.price), startDate: v.startDate, endDate: v.endDate,
     ...(paid > 0 ? { payment: { amount: paid, method: v.method, paidOn: v.paidOn, description: "Membership" } } : {}),
   };
 }

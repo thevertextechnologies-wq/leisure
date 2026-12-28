@@ -5,7 +5,8 @@ import { api, errorText, useApi, usePolling } from "../api";
 import { t } from "../i18n";
 import { Attachments, Composer } from "../components/messages";
 import { FILE_TYPES, FileButton, prepareUpload } from "../components/uploads";
-import { Avatar, Badge, Button, Card, Checkbox, cn, ConfirmModal, dateTime, day, Empty, Field, Form, IconBox, Input, Loading, Modal, PageHeader, PageLoading, PriorityBadge, Select, Textarea, TextButton, toast, DateInput } from "../components/ui";
+import { DateInput } from "../components/calendar";
+import { Avatar, Badge, Button, Card, Checkbox, cn, ConfirmModal, dateTime, day, Empty, Field, Form, IconBox, Input, Loading, Modal, PageHeader, PageLoading, PriorityBadge, Select, Textarea, TextButton, toast } from "../components/ui";
 import { Link, navigate } from "../router";
 import type { Attachment, Me, TeamMember } from "../types";
 

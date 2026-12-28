@@ -118,6 +118,9 @@ export function useApi<T>(path: string, { fresh = false } = {}) {
   return { data: own?.data ?? (fresh ? undefined : (cache.get(path) as T | undefined)), error: own?.error, reload };
 }
 
+/** Seconds between two refreshes of the screens with live graphs. */
+export const LIVE = 15;
+
 /** Quietly refreshes while the tab is visible. */
 export function usePolling(reload: () => void, seconds: number) {
   useEffect(() => {
