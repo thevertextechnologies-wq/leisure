@@ -80,7 +80,7 @@ function GroupModal({ people, onClose, onSubmit, adding }: { people: TeamMember[
         if (!chosen.length) throw new Error(t("Choose at least one person"));
         await onSubmit(chosen, v.name);
       }}>
-        {!adding && <Field label={t("Group name")}><Input name="name" required maxLength={80} /></Field>}
+        {!adding && <Field label={t("Group name")}><Input name="name" remember="group" required maxLength={80} /></Field>}
         {!people.length ? <Empty>{t("Everyone is already here.")}</Empty> : (
           <ul className="space-y-1">
             {people.map((p) => (

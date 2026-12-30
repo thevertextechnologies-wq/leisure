@@ -4,6 +4,7 @@ import { appName, appNameLine, priorities, type Priority } from "../../../shared
 import { errorText } from "../api";
 import { language, locale, t } from "../i18n";
 import type { Kind, Membership, Period } from "../types";
+import { FieldLabel, SuggestInput } from "./suggest";
 
 export const cn = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(" ");
 export const money = (amount: number, currency: string) => `${currency} ${amount.toLocaleString("en-US")}`;
@@ -86,12 +87,24 @@ export function Field({ label, hint, className, children }: { label: string; hin
   return (
     <label className={cn("block text-sm font-medium", className)}>
       {label}
-      {children}
+      <FieldLabel value={label}>{children}</FieldLabel>
       {hint && <span className="mt-1 block text-xs font-normal text-muted">{hint}</span>}
     </label>
   );
 }
-export const Input = ({ className, ...rest }: InputHTMLAttributes<HTMLInputElement> & { ref?: Ref<HTMLInputElement> }) => <input className={cn(field, className)} {...rest} />;
+type InputProps = InputHTMLAttributes<HTMLInputElement> & {
+  ref?: Ref<HTMLInputElement>;
+  /** Fields with the same word share what was typed before; the field's own name when left out. False for what must not be kept. */
+  remember?: string | false;
+  /** Values the form offers itself, also before anything is typed. */
+  choices?: string[];
+};
+/** Text, phone and email fields offer what was typed in them before; those with their own `autoComplete` do not. */
+export function Input({ className, remember, choices, ...rest }: InputProps) {
+  const { type = "text", autoComplete, readOnly, name } = rest;
+  const kind = remember === false || autoComplete || readOnly ? undefined : type === "email" ? "email" : type === "tel" ? "phone" : type === "text" ? remember ?? name : undefined;
+  return kind ? <SuggestInput {...rest} kind={kind} choices={choices} className={cn(field, className)} /> : <input className={cn(field, className)} {...rest} />;
+}
 export const Select = ({ className, ...rest }: SelectHTMLAttributes<HTMLSelectElement>) => <select className={cn(field, className)} {...rest} />;
 export const Textarea = ({ className, ...rest }: TextareaHTMLAttributes<HTMLTextAreaElement>) => <textarea rows={3} className={cn(field, className)} {...rest} />;
 
@@ -99,7 +112,7 @@ export function PasswordInput(props: InputHTMLAttributes<HTMLInputElement>) {
   const [shown, setShown] = useState(false);
   return (
     <span className="relative block">
-      <Input {...props} type={shown ? "text" : "password"} className="pe-11" />
+      <Input {...props} remember={false} type={shown ? "text" : "password"} className="pe-11" />
       <button type="button" onClick={() => setShown(!shown)} aria-label={shown ? t("Hide password") : t("Show password")} className="absolute inset-y-0 end-0 grid w-10 place-items-center text-muted">
         {shown ? <EyeOff size={17} /> : <Eye size={17} />}
       </button>

@@ -7,6 +7,7 @@ import { t } from "../i18n";
 import { Attachments, Composer } from "../components/messages";
 import { FILE_TYPES, FileButton, prepareUpload } from "../components/uploads";
 import { DateInput } from "../components/calendar";
+import { rememberTyped } from "../components/suggest";
 import { Avatar, Badge, Button, Card, Checkbox, cn, ConfirmModal, dateTime, day, Empty, Field, Form, IconBox, Input, Loading, Modal, PageHeader, PageLoading, PriorityBadge, Select, Textarea, TextButton, toast, toneClass } from "../components/ui";
 import { Link, navigate } from "../router";
 import type { Attachment, Me, TeamMember } from "../types";
@@ -54,7 +55,7 @@ function BoardModal({ board, onClose, onSaved }: { board?: Board; onClose: () =>
         const result = await api<{ id: string }>(board ? "PUT" : "POST", board ? `/boards/${board.id}` : "/boards", body);
         onSaved(board?.id ?? result.id);
       }}>
-        <Field label={t("Name")}><Input name="name" required maxLength={80} defaultValue={board?.name} /></Field>
+        <Field label={t("Name")}><Input name="name" remember="board" required maxLength={80} defaultValue={board?.name} /></Field>
         <Checkbox name="managersOnly" label={t("Only the owner and managers can see this board")} defaultChecked={board?.managersOnly} />
       </Form>
     </Modal>
@@ -102,7 +103,7 @@ export function BoardPage({ me, id }: { me: Me; id: string }) {
     <>
       <Link href="/boards" className="mb-3 inline-flex items-center gap-1.5 text-sm font-semibold text-brand hover:underline"><ArrowLeft size={15} className="rtl:-scale-x-100" /> {t("All boards")}</Link>
       <PageHeader title={board.name} subtitle={board.managersOnly ? t("Only the owner and managers see this board") : t("Drag cards between lists, or open a card to move it")} action={canManage && <><Button variant="danger" onClick={() => setDialog("delete")}>{t("Delete")}</Button><Button onClick={() => setDialog("board")}>{t("Edit")}</Button><Button variant="primary" onClick={() => setDialog({ list: null })}><Plus size={16} /> {t("Add list")}</Button></>} />
-      <div className="-mx-3 flex snap-x items-start gap-4 overflow-x-auto px-3 pb-4 sm:-mx-5 sm:px-5 lg:-mx-6 lg:px-6">
+      <div className="-mx-3 flex snap-x items-start gap-4 overflow-x-auto has-[[role=listbox]]:pb-64 px-3 pb-4 sm:-mx-5 sm:px-5 lg:-mx-6 lg:px-6">
         {board.lists.map((list, i) => (
           <section key={list.id} aria-label={list.name} onDragOver={(e) => { e.preventDefault(); setOver(list.id); }} onDrop={drop(list.id, null)}
             className={cn("glass w-[82vw] max-w-80 shrink-0 snap-start animate-reveal rounded-3xl p-3 transition-shadow sm:w-80", dragging && over === list.id && "ring-2 ring-gold")} style={{ animationDelay: `${Math.min(i * 20, 150)}ms` }}>
@@ -152,7 +153,7 @@ function NewCard({ listId, onAdded }: { listId: string; onAdded: () => void }) {
       await api("POST", `/lists/${listId}/cards`, { title }).then(() => { toast(t("Card added")); setTitle(""); onAdded(); }, failed);
       setBusy(false);
     }}>
-      <Input aria-label={t("New card")} placeholder={t("Add a card")} required minLength={2} maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} className="mt-0!" />
+      <Input remember="card" aria-label={t("New card")} placeholder={t("Add a card")} required minLength={2} maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} className="mt-0!" />
       <Button type="submit" aria-label={t("Add card")} disabled={busy} className="size-10 shrink-0 p-0!"><Plus size={16} /></Button>
     </form>
   );
@@ -163,7 +164,7 @@ function ListModal({ boardId, list, onClose, onSaved }: { boardId: string; list:
     <Modal title={list ? t("Edit list") : t("Add list")} onClose={onClose}>
       <Form submitLabel={t("Save list")} done={t("List saved")} footer={list && !list.cards.length ? <Button variant="danger" onClick={() => api("DELETE", `/lists/${list.id}`).then(() => { toast(t("List deleted")); onSaved(); }, failed)}>{t("Delete list")}</Button> : <Button onClick={onClose}>{t("Cancel")}</Button>}
         onSubmit={async (v) => { await api(list ? "PUT" : "POST", list ? `/lists/${list.id}` : `/boards/${boardId}/lists`, { name: v.name, isDone: v.isDone === "on" }); onSaved(); }}>
-        <Field label={t("Name")}><Input name="name" required maxLength={80} defaultValue={list?.name} /></Field>
+        <Field label={t("Name")}><Input name="name" remember="list" required maxLength={80} defaultValue={list?.name} /></Field>
         <Checkbox name="isDone" label={t("Cards in this list are finished")} defaultChecked={list?.isDone} />
         {list && list.cards.length > 0 && <p className="text-sm text-muted">{t("Empty the list to delete it.")}</p>}
       </Form>
@@ -187,7 +188,7 @@ function CardForm({ me, board, list, card, reload, onClose, onChanged, onMove }:
   const [people, setPeople] = useState(card.assigneeIds);
   const [busy, setBusy] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const addItem = () => { if (text.trim()) { setItems([...items, { text: text.trim(), done: false }]); setText(""); } };
+  const addItem = () => { if (text.trim()) { rememberTyped("checklist", text); setItems([...items, { text: text.trim(), done: false }]); setText(""); } };
   return (
     <div className="grid gap-6 md:grid-cols-[1.4fr_1fr]">
       <Form submitLabel={t("Save card")} done={t("Card saved")} footer={MANAGERS.includes(me.user.role) && <Button variant="danger" onClick={() => setDeleting(true)}><Trash2 size={15} /> {t("Delete")}</Button>} onSubmit={async (v) => {
@@ -196,7 +197,7 @@ function CardForm({ me, board, list, card, reload, onClose, onChanged, onMove }:
         onChanged();
         onClose();
       }}>
-        <Field label={t("Title")}><Input name="title" required minLength={2} maxLength={200} defaultValue={card.title} /></Field>
+        <Field label={t("Title")}><Input name="title" remember="card" required minLength={2} maxLength={200} defaultValue={card.title} /></Field>
         <Field label={t("Details")}><Textarea name="details" rows={4} maxLength={4000} defaultValue={card.details ?? ""} /></Field>
         <div className="grid gap-4 sm:grid-cols-3">
           <Field label={t("List")}><Select value={list?.id} onChange={(e) => onMove(e.target.value)}>{board.lists.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</Select></Field>
@@ -218,7 +219,7 @@ function CardForm({ me, board, list, card, reload, onClose, onChanged, onMove }:
           <ul>{items.map((item, i) => (
             <li key={i} className="flex items-center gap-3 text-sm"><label className="flex min-h-9 min-w-0 flex-1 items-center gap-3"><input type="checkbox" className="size-4 shrink-0 accent-brand" checked={item.done} onChange={(e) => setItems(items.map((x, n) => (n === i ? { ...x, done: e.target.checked } : x)))} /><span className={cn("min-w-0 break-words", item.done && "text-muted line-through")}>{item.text}</span></label><TextButton danger onClick={() => setItems(items.filter((_, n) => n !== i))}>{t("Remove")}</TextButton></li>
           ))}</ul>
-          <div className="mt-1 flex gap-2"><Input aria-label={t("New checklist item")} placeholder={t("Add an item")} maxLength={200} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addItem(); } }} className="mt-0!" /><Button onClick={addItem}>{t("Add")}</Button></div>
+          <div className="mt-1 flex gap-2"><Input remember="checklist" aria-label={t("New checklist item")} placeholder={t("Add an item")} maxLength={200} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addItem(); } }} className="mt-0!" /><Button onClick={addItem}>{t("Add")}</Button></div>
         </fieldset>
       </Form>
       <div className="space-y-6 border-line max-md:border-t max-md:pt-5 md:border-s md:ps-6">

@@ -7,6 +7,7 @@ import { api, RequestError } from "../src/portal/api.js";
 import * as ar from "../src/portal/languages/ar.js";
 import * as hi from "../src/portal/languages/hi.js";
 import * as ur from "../src/portal/languages/ur.js";
+import { merge, suggest } from "../src/portal/suggest.js";
 import * as config from "../shared/config.js";
 
 const files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(`${dir}/${e.name}`) : [`${dir}/${e.name}`]));
@@ -105,4 +106,23 @@ test("a refusal is not repeated, and reading needs no key", async () => {
   sent = fakeServer(["lost"]);
   await api("GET", "/clients");
   assert.deepEqual(sent.map((s) => s.key), [null, null]);
+});
+
+test("a field offers what was typed before, and a phone number is found however it is written", () => {
+  const values = (kind: string, text: string, ...known: string[]) => suggest(kind, text, known.map((value) => ({ value }))).map((k) => k.value);
+  for (const text of ["056", "+971 56", "0097156", "56641", "6386"]) assert.deepEqual(values("phone", text, "0566416386", "0501100553"), ["0566416386"], text);
+  assert.deepEqual(values("phone", "+971 56 641 6386", "0566416386"), [], "the whole number is already there");
+  assert.deepEqual(suggest("phone", "zar", [{ value: "0501234567", name: "Zara" }]).length, 1);
+  assert.deepEqual(values("address", "al", "Dubai Al Quoz", "Al Sajja"), ["Al Sajja", "Dubai Al Quoz"], "what starts with it comes first");
+  assert.deepEqual(values("address", " ", "Al Sajja"), []);
+  assert.deepEqual(values("email", "sam", "sam@test.com").slice(0, 2), ["sam@test.com", "sam@gmail.com"]);
+  assert.deepEqual(values("email", "sam@test.com", "sam@test.com"), []);
+  assert.deepEqual(merge("phone", [{ value: "+971 50 123 4567" }], [{ value: "0501234567", name: "Zara" }]), [{ value: "+971 50 123 4567", name: "Zara" }]);
+});
+
+test("names and titles of different things are remembered apart, and secrets not at all", () => {
+  for (const file of files("src/portal").filter((f) => f.endsWith(".tsx"))) {
+    for (const [field] of readFileSync(file, "utf8").matchAll(/<Input [^\n]*?name="(?:name|title|password|coordinates|trn|code)"[^\n]*/g)) assert.match(field, /remember=|autoComplete=/, `${file}: ${field.slice(0, 80)}`);
+  }
+  assert.match(readFileSync("src/portal/components/ui.tsx", "utf8"), /<Input \{\.\.\.props\} remember=\{false\} type=\{shown/);
 });

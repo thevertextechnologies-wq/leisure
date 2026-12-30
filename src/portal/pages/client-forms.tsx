@@ -14,7 +14,7 @@ export type Credentials = { email: string; password: string; result: "created" |
 function ProfileFields({ client, emailRequired, joined, onJoined, children }: { children?: ReactNode; client?: ClientDetail; emailRequired: boolean; joined?: string; onJoined?: (day: string) => void }) {
   return (
     <div className="grid gap-4 sm:grid-cols-2">
-      <Field label={t("Full name")}><Input name="name" required minLength={2} maxLength={120} defaultValue={client?.name} /></Field>
+      <Field label={t("Full name")}><Input name="name" remember="client" required minLength={2} maxLength={120} defaultValue={client?.name} /></Field>
       <Field label={t("Phone")}><Input name="phone" type="tel" maxLength={30} defaultValue={client?.phone ?? ""} /></Field>
       <Field label={emailRequired ? t("Email (used to sign in)") : t("Email")}><Input name="email" type="email" required={emailRequired} defaultValue={client?.email ?? ""} /></Field>
       <Field label={t("Joined on")}><DateInput name="joinedOn" required defaultValue={client?.joinedOn} value={joined} onChange={onJoined} /></Field>

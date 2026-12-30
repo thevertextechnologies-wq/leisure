@@ -105,7 +105,7 @@ export function SessionModal({ me, session, clientId, clients, trainers, onClose
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label={t("Client")}><Select name="clientId" required defaultValue={session?.client.id ?? clientId ?? only}><option value="">{t("Choose a client")}</option>{withCurrent(clients, session?.client).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select></Field>
           {DESK.includes(me.user.role) && <Field label={t("Trainer")}><Select name="trainerId" defaultValue={session?.trainer?.id ?? ""}><option value="">{t("Not set")}</option>{withCurrent(trainers, session?.trainer).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</Select></Field>}
-          <Field label={t("Session")}><Input name="title" required minLength={2} maxLength={120} placeholder={t("Upper body")} defaultValue={session?.title} /></Field>
+          <Field label={t("Session")}><Input name="title" remember="session" required minLength={2} maxLength={120} placeholder={t("Upper body")} defaultValue={session?.title} /></Field>
           <Field label={t("Status")}><Select name="status" defaultValue={session?.status ?? "PLANNED"}>{Object.entries(statuses).map(([k, [label]]) => <option key={k} value={k}>{label}</option>)}</Select></Field>
           <Field label={t("Date")}><DateInput name="day" required defaultValue={session?.day ?? today(timezone)} /></Field>
           <Field label={t("Start time")}><Input name="time" type="time" required defaultValue={session ? new Date(session.startsAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: timezone }) : ""} /></Field>

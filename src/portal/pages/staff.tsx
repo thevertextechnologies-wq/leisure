@@ -110,8 +110,8 @@ function StaffModal({ me, staff, onClose, onSaved }: { me: Me; staff: Staff | nu
         onSaved();
       }}>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label={t("Full name")}><Input name="name" required minLength={2} maxLength={120} defaultValue={staff?.name} /></Field>
-          <Field label={t("Job title")}><Input name="jobTitle" list="gym-jobs" maxLength={80} defaultValue={staff?.jobTitle ? jobName(staff.jobTitle) : ""} /><datalist id="gym-jobs">{jobsHere().map((j) => <option key={j.title} value={t(j.title)} />)}</datalist></Field>
+          <Field label={t("Full name")}><Input name="name" remember="staff" required minLength={2} maxLength={120} defaultValue={staff?.name} /></Field>
+          <Field label={t("Job title")}><Input name="jobTitle" choices={jobsHere().map((j) => t(j.title))} maxLength={80} defaultValue={staff?.jobTitle ? jobName(staff.jobTitle) : ""} /></Field>
           <Field label={t("Phone")}><Input name="phone" type="tel" maxLength={30} defaultValue={staff?.phone ?? ""} /></Field>
           <Field label={staff?.role ? t("Email (used to sign in)") : t("Email")}><Input name="email" type="email" required={!!staff?.role} defaultValue={staff?.email ?? ""} /></Field>
           {isOwner && <Field label={t("Monthly salary ({currency})", { currency: me.user.currency })}><Input name="monthlySalary" type="number" min={0} step={1} defaultValue={staff?.monthlySalary ?? ""} /></Field>}

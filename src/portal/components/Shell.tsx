@@ -182,7 +182,7 @@ function OrganizationTabs({ me, className }: { me: Me; className?: string }) {
       {renaming && (
         <Modal title={t("Change the organization's name")} onClose={() => setRenaming(false)}>
           <Form submitLabel={t("Save")} footer={<Button onClick={() => setRenaming(false)}>{t("Cancel")}</Button>} onSubmit={(values) => api("PUT", "/organizations/current/name", values).then(() => { toastAfterReload(t("The name is changed")); window.location.reload(); })}>
-            <Field label={t("Name")} hint={isStore() ? t("The new name shows everywhere in the portal.") : t("The new name shows everywhere: for the team, for clients and on receipts.")}><Input name="name" required minLength={2} maxLength={100} autoFocus defaultValue={me.user.companyName} /></Field>
+            <Field label={t("Name")} hint={isStore() ? t("The new name shows everywhere in the portal.") : t("The new name shows everywhere: for the team, for clients and on receipts.")}><Input name="name" remember="organization" required minLength={2} maxLength={100} autoFocus defaultValue={me.user.companyName} /></Field>
           </Form>
         </Modal>
       )}
@@ -291,14 +291,14 @@ export function OrganizationFields({ value }: { value?: Organization }) {
   return (
     <div className="grid gap-4 sm:grid-cols-2">
       <Field className="sm:col-span-2" label={t("What is it?")} hint={isGym ? t("Clients, subscriptions, check-ins, classes and payments.") : t("Products with SKU and quantity, stock and sales.")}><Select name="kind" value={kind} onChange={(e) => setKind(e.target.value as BusinessKind)}>{Object.entries(businessKinds).map(([key, label]) => <option key={key} value={key}>{t(label)}</option>)}</Select></Field>
-      <Field label={t("Name")}><Input name="name" required minLength={2} maxLength={100} defaultValue={value?.name} /></Field>
+      <Field label={t("Name")}><Input name="name" remember="organization" required minLength={2} maxLength={100} defaultValue={value?.name} /></Field>
       {isGym && <Field label={t("Name in Arabic")} hint={t("Optional. Shown on receipts under the name.")}><Input name="nameAr" dir="rtl" lang="ar" maxLength={150} defaultValue={value?.nameAr ?? ""} /></Field>}
       <Field label={t("Type of business")}><Input name="industry" maxLength={60} placeholder={isGym ? "e.g. Gym" : "e.g. Export leftover clothes"} defaultValue={value?.industry ?? ""} /></Field>
       <Field label={t("Phone")}><Input name="phone" type="tel" maxLength={30} defaultValue={value?.phone ?? ""} /></Field>
       <Field label={t("Second phone")}><Input name="phone2" type="tel" maxLength={30} defaultValue={value?.phone2 ?? ""} /></Field>
       <Field label={t("Address")}><Input name="address" maxLength={300} defaultValue={value?.address ?? ""} /></Field>
       <Field label={t("Country and currency")}><Select name="country" defaultValue={value?.country ?? "AE"}>{Object.entries(countries).map(([key, c]) => <option key={key} value={key}>{t(c.label)}</option>)}</Select></Field>
-      {(isGym || value?.trn) && <Field label={t("UAE tax number (TRN)")} hint={t("Only if VAT-registered. Receipts then show the 5% VAT inside the price.")}><Input name="trn" inputMode="numeric" pattern="[0-9]{15}" title="15 digits" maxLength={15} defaultValue={value?.trn ?? ""} /></Field>}
+      {(isGym || value?.trn) && <Field label={t("UAE tax number (TRN)")} hint={t("Only if VAT-registered. Receipts then show the 5% VAT inside the price.")}><Input name="trn" remember={false} inputMode="numeric" pattern="[0-9]{15}" title="15 digits" maxLength={15} defaultValue={value?.trn ?? ""} /></Field>}
       {isGym && <Field className="sm:col-span-2" label={t("Note on receipts")} hint={t("Printed at the bottom of every receipt, for example that payments are not refundable.")}><Textarea name="receiptNote" dir="auto" rows={2} maxLength={300} defaultValue={value?.receiptNote ?? ""} /></Field>}
     </div>
   );

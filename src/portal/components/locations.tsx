@@ -151,9 +151,9 @@ function LocationModal({ location, here, onClose, onSaved }: Editing & { onClose
           <p role="status" className="mt-2 text-center text-xs text-muted">{message || t("Do this on your phone, in the office.")}</p>
           {error && <Alert>{error}</Alert>}
         </div>
-        <Field label={t("Coordinates")} hint={t("In Google Maps, right-click the building and click the numbers to copy them.")}><Input name="coordinates" required dir="ltr" placeholder="25.0805, 55.1403" value={coordinates} onChange={(e) => setCoordinates(e.target.value)} /></Field>
+        <Field label={t("Coordinates")} hint={t("In Google Maps, right-click the building and click the numbers to copy them.")}><Input name="coordinates" remember={false} required dir="ltr" placeholder="25.0805, 55.1403" value={coordinates} onChange={(e) => setCoordinates(e.target.value)} /></Field>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label={t("Name")}><Input name="name" required minLength={2} maxLength={80} placeholder={t("Dubai Marina")} defaultValue={location?.name} /></Field>
+          <Field label={t("Name")}><Input name="name" remember="location" required minLength={2} maxLength={80} placeholder={t("Dubai Marina")} defaultValue={location?.name} /></Field>
           <Field label={t("Address")}><Input name="address" maxLength={300} defaultValue={location?.address ?? ""} /></Field>
         </div>
         <Field label={t("Radius in metres")} hint={Number(radius) > 0 && t("{n} m, about {steps} steps", { n: Number(radius), steps: steps(Number(radius)) })}><Input name="radiusM" type="number" min={30} max={2000} required value={radius} onChange={(e) => setRadius(e.target.value)} /></Field>

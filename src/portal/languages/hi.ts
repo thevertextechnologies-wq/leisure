@@ -1210,6 +1210,9 @@ export const texts: Dictionary = {
   "Download PDF": "PDF डाउनलोड करें",
   "PDF downloaded": "PDF डाउनलोड हो गया",
   "The PDF could not be made. Use Print and choose “Save as PDF”.": "PDF नहीं बन सका। “प्रिंट करें” दबाकर “Save as PDF” चुनें।",
+  "Suggestions": "सुझाव",
+  "{name} already has this email.": "यह ईमेल पहले से {name} का है।",
+  "{name} already has this phone number.": "यह फ़ोन नंबर पहले से {name} का है।",
 };
 
 /** Messages that come from the server. */

@@ -78,7 +78,7 @@ export function ClassesPage({ me }: { me: Me }) {
             reload();
           }}>
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label={t("Class name")}><Input name="name" required minLength={2} maxLength={80} placeholder={t("Yoga")} /></Field>
+              <Field label={t("Class name")}><Input name="name" remember="class" required minLength={2} maxLength={80} placeholder={t("Yoga")} /></Field>
               <Field label={t("Trainer")} hint={data.trainers.length ? undefined : t("Add trainers under Staff.")}><Select name="trainerId"><option value="">{t("Not set")}</option>{data.trainers.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</Select></Field>
               <Field label={t("Date")}><DateInput name="day" required min={today(timezone)} defaultValue={from < today(timezone) ? today(timezone) : from} /></Field>
               <Field label={t("Start time")}><Input name="time" type="time" required /></Field>

@@ -38,7 +38,7 @@ export function AnnouncementsPage({ me }: { me: Me }) {
             setEditing(null);
             reload();
           }}>
-            <Field label={t("Title")}><Input name="title" required minLength={2} maxLength={150} defaultValue={current?.title} /></Field>
+            <Field label={t("Title")}><Input name="title" remember="announcement" required minLength={2} maxLength={150} defaultValue={current?.title} /></Field>
             <Field label={t("Message")}><Textarea name="body" rows={6} required maxLength={4000} defaultValue={current?.body} /></Field>
             <Checkbox name="pinned" label={t("Keep at the top")} defaultChecked={current?.pinned} />
           </Form>

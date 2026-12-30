@@ -4,6 +4,7 @@ import { api, errorText, prefetch, RequestError, setCompanyId } from "./api";
 import { Backdrop, canOpen, screenData, Shell } from "./components/Shell";
 import { setBusiness } from "./business";
 import { setCalendarZone } from "./components/calendar";
+import { setTypist } from "./components/suggest";
 import { Button, Loading, PageLoading, Skeleton } from "./components/ui";
 import { FirstPasswordPage, LoginPage, SettingsPage } from "./pages/account";
 import type { Credentials } from "./pages/client-forms";
@@ -76,6 +77,7 @@ export function App() {
       const next = await api<Me>("GET", "/auth/me");
       setCompanyId(next.user.companyId);
       setBusiness(next.user.kind);
+      setTypist(next.user);
       setCalendarZone(next.user.timezone);
       localStorage.setItem("leisure.signedIn", "1");
       setMe(next);

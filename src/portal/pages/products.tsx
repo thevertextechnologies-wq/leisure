@@ -128,8 +128,8 @@ function ProductModal({ me, product, types, onChanged, onAnother, onClose }: { m
         setAdded({ id, name: v.name.trim() });
       }}>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label={t("Product name")} className="sm:col-span-2"><Input name="name" required minLength={2} maxLength={120} autoFocus={!product} defaultValue={product?.name} /></Field>
-          <Field label={t("Type")} hint={t("Choose one or type your own.")}><Input name="type" list="product-types" required minLength={2} maxLength={60} defaultValue={product ? typeName(product.type) : ""} /><datalist id="product-types">{suggestions.map((x) => <option key={x} value={x} />)}</datalist></Field>
+          <Field label={t("Product name")} className="sm:col-span-2"><Input name="name" remember="product" required minLength={2} maxLength={120} autoFocus={!product} defaultValue={product?.name} /></Field>
+          <Field label={t("Type")} hint={t("Choose one or type your own.")}><Input name="type" choices={suggestions} required minLength={2} maxLength={60} defaultValue={product ? typeName(product.type) : ""} /></Field>
           <Field label={t("SKU")} hint={t("Your own code. No two products can have the same one.")}><Input name="sku" dir="ltr" required maxLength={60} autoCapitalize="characters" autoComplete="off" className="uppercase" defaultValue={product?.sku} /></Field>
           {!product && <Field label={t("Quantity")} hint={t("How many pieces you have now.")}><Input name="quantity" type="number" inputMode="numeric" min={0} max={1000000} step={1} required defaultValue={1} /></Field>}
           <Field label={t("Price per piece ({currency})", { currency: me.user.currency })}><Input name="price" type="number" inputMode="decimal" min={0} max={1000000} step="0.01" required defaultValue={product ? product.price / 100 : ""} /></Field>
