@@ -132,7 +132,7 @@ export function ReceiptPage({ me, id }: { me: Me; id: string }) {
         <div aria-hidden className="relative border-t-2 border-dashed border-navy/20"><span className="absolute -start-3 -top-3 size-6 rounded-full bg-canvas print:bg-white" /><span className="absolute -end-3 -top-3 size-6 rounded-full bg-canvas print:bg-white" /></div>
         <footer className="px-6 pb-6 pt-14 @lg:px-8">
           <div className="grid grid-cols-2 gap-10 text-center text-xs text-muted"><p className="border-t border-ink/40 pt-2">{t("Received by")}</p><p className="border-t border-ink/40 pt-2">{t("Client's signature")}</p></div>
-          {org.receiptNote && <p dir="auto" className="mt-6 whitespace-pre-line rounded-xl bg-gold-soft px-4 py-2.5 text-center text-xs font-medium text-gold-dark">{org.receiptNote}</p>}
+          {org.receiptNote && <p dir="auto" className="mt-6 whitespace-pre-line break-words rounded-2xl border-2 border-brand bg-brand-soft px-4 py-3.5 text-center text-lg font-extrabold leading-snug text-brand-dark @lg:text-2xl">{org.receiptNote}</p>}
           {!data.voided && <p className="mt-6 text-center font-semibold">{t("Thank you, {name}!", { name: data.clientName })}</p>}
         </footer>
       </article>
