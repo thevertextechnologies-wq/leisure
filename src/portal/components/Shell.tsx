@@ -298,7 +298,7 @@ export function OrganizationFields({ value }: { value?: Organization }) {
       <Field label={t("Second phone")}><Input name="phone2" type="tel" maxLength={30} defaultValue={value?.phone2 ?? ""} /></Field>
       <Field label={t("Address")}><Input name="address" maxLength={300} defaultValue={value?.address ?? ""} /></Field>
       <Field label={t("Country and currency")}><Select name="country" defaultValue={value?.country ?? "AE"}>{Object.entries(countries).map(([key, c]) => <option key={key} value={key}>{t(c.label)}</option>)}</Select></Field>
-      {isGym && <Field label={t("UAE tax number (TRN)")} hint={t("Only if VAT-registered. Receipts then show the 5% VAT inside the price.")}><Input name="trn" inputMode="numeric" pattern="[0-9]{15}" title="15 digits" maxLength={15} defaultValue={value?.trn ?? ""} /></Field>}
+      {(isGym || value?.trn) && <Field label={t("UAE tax number (TRN)")} hint={t("Only if VAT-registered. Receipts then show the 5% VAT inside the price.")}><Input name="trn" inputMode="numeric" pattern="[0-9]{15}" title="15 digits" maxLength={15} defaultValue={value?.trn ?? ""} /></Field>}
       {isGym && <Field className="sm:col-span-2" label={t("Note on receipts")} hint={t("Printed at the bottom of every receipt, for example that payments are not refundable.")}><Textarea name="receiptNote" dir="auto" rows={2} maxLength={300} defaultValue={value?.receiptNote ?? ""} /></Field>}
     </div>
   );

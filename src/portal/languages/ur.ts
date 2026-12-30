@@ -467,7 +467,6 @@ export const texts: Dictionary = {
   "Previous week": "پچھلا ہفتہ",
   "Price ({currency})": "قیمت ({currency})",
   "Price changes apply to new memberships only.": "قیمت کی تبدیلی صرف نئی ممبرشپ پر لاگو ہوگی۔",
-  "Print or save as PDF": "پرنٹ یا PDF محفوظ کریں",
   "Priority": "ترجیح",
   "Private and group chats between the owner and staff.": "مالک اور عملے کے درمیان نجی اور گروپ چیٹس۔",
   "Private notes": "نجی نوٹس",
@@ -1207,6 +1206,10 @@ export const texts: Dictionary = {
   "Open your authenticator app and type the 6 digits for {name}.": "اپنی Authenticator ایپ کھولیں اور {name} کے 6 ہندسے لکھیں۔",
   "It starts empty, with its own records and staff. You will be switched to it.": "یہ خالی شروع ہوگا، اپنے ریکارڈ اور عملے کے ساتھ۔ آپ اسی پر منتقل ہو جائیں گے۔",
   "Accurate to only {n} m. A phone at your location, or Google Maps, gives a better position.": "درستگی صرف {n} میٹر ہے۔ آپ کی جگہ پر موجود فون یا Google Maps سے بہتر مقام ملے گا۔",
+  "Print": "پرنٹ کریں",
+  "Download PDF": "PDF ڈاؤن لوڈ کریں",
+  "PDF downloaded": "PDF ڈاؤن لوڈ ہو گیا",
+  "The PDF could not be made. Use Print and choose “Save as PDF”.": "PDF نہیں بن سکا۔ “پرنٹ کریں” دبا کر “Save as PDF” چنیں۔",
 };
 
 /** Messages that come from the server. */

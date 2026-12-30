@@ -64,6 +64,17 @@ test("new modules are on until somebody turns them off", () => {
   for (const key of ["tickets", "tasks", "chat", "staff", "attendance", "announcements", "assistant"] as const) assert.ok(enabledModules([], "STORE").includes(key), key);
 });
 
+test("a receipt as PDF: every part is where the file says it is", async () => {
+  const { pdfWithPicture } = await import("../src/portal/pdf.js");
+  const text = Buffer.from(await pdfWithPicture(new Uint8Array([0xff, 0xd8, 1, 2, 3, 0xff, 0xd9]), 1400, 2000).arrayBuffer()).toString("latin1");
+  const start = Number(/startxref\n(\d+)/.exec(text)![1]);
+  assert.ok(text.startsWith("%PDF-1.4") && text.slice(start).startsWith("xref"));
+  const offsets = [...text.slice(start).matchAll(/^(\d{10}) 00000 n/gm)].map((m) => Number(m[1]));
+  assert.equal(offsets.length, 5);
+  offsets.forEach((at, i) => assert.ok(text.slice(at).startsWith(`${i + 1} 0 obj`)));
+  assert.ok(text.includes("/Length 7 >>"));
+});
+
 test("dates are read the way people type them, day first", async () => {
   const { parseDay, periodEnd } = await import("../shared/dates.js");
   for (const text of ["25-Dec-2026", "25/12/2026", "25.12.26", "25 december 2026", "2026-12-25", " 25-dec-26 "]) assert.equal(parseDay(text), "2026-12-25", text);

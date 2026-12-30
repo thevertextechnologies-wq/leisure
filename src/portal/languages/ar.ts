@@ -467,7 +467,6 @@ export const texts: Dictionary = {
   "Previous week": "الأسبوع السابق",
   "Price ({currency})": "السعر ({currency})",
   "Price changes apply to new memberships only.": "تسري تغييرات السعر على الاشتراكات الجديدة فقط.",
-  "Print or save as PDF": "طباعة أو حفظ PDF",
   "Priority": "الأولوية",
   "Private and group chats between the owner and staff.": "محادثات خاصة وجماعية بين المالك والموظفين.",
   "Private notes": "ملاحظات خاصة",
@@ -1207,6 +1206,10 @@ export const texts: Dictionary = {
   "Open your authenticator app and type the 6 digits for {name}.": "افتح تطبيق المصادقة واكتب الأرقام الستة الخاصة بـ {name}.",
   "It starts empty, with its own records and staff. You will be switched to it.": "تبدأ فارغة بسجلاتها وموظفيها، وسيتم نقلك إليها.",
   "Accurate to only {n} m. A phone at your location, or Google Maps, gives a better position.": "الدقة {n} متر فقط. هاتف في موقعك أو خرائط Google يعطي موقعًا أفضل.",
+  "Print": "طباعة",
+  "Download PDF": "تنزيل PDF",
+  "PDF downloaded": "تم تنزيل PDF",
+  "The PDF could not be made. Use Print and choose “Save as PDF”.": "تعذر إنشاء ملف PDF. استخدم «طباعة» واختر «حفظ بتنسيق PDF».",
 };
 
 /** Messages that come from the server. */
