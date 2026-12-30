@@ -95,7 +95,7 @@ export function SessionModal({ me, session, clientId, clients, trainers, onClose
   const { timezone } = me.user;
   const [deleting, setDeleting] = useState(false);
   const only = clients.length === 1 ? clients[0].id : "";
-  if (deleting && session) return <ConfirmModal title={t("Delete session")} confirmLabel={t("Delete session")} onClose={() => setDeleting(false)} message={t("Delete “{title}” of {name}?", { title: session.title, name: session.client.name })} onConfirm={async () => { await api("DELETE", `/training/${session.id}`); onSaved(); }} />;
+  if (deleting && session) return <ConfirmModal title={t("Delete session")} done={t("Session deleted")} confirmLabel={t("Delete session")} onClose={() => setDeleting(false)} message={t("Delete “{title}” of {name}?", { title: session.title, name: session.client.name })} onConfirm={async () => { await api("DELETE", `/training/${session.id}`); onSaved(); }} />;
   return (
     <Modal title={session ? t("Training session") : t("Add training session")} onClose={onClose}>
       <Form done={t("Session saved")} submitLabel={t("Save session")} footer={session ? <Button variant="danger" onClick={() => setDeleting(true)}>{t("Delete")}</Button> : <Button onClick={onClose}>{t("Cancel")}</Button>} onSubmit={async (v) => {

@@ -112,7 +112,7 @@ export function PaymentsPage({ me }: { me: Me }) {
       )}
       {adding && <PaymentModal me={me} clients={data?.clients} {...adding} onClose={() => setAdding(null)} onSaved={() => { setAdding(null); reload(); }} />}
       {voiding && (
-        <ConfirmModal title={t("Cancel payment")} confirmLabel={t("Cancel this payment")} onClose={() => setVoiding(null)} message={t("Payment #{n} will no longer count. It stays in the list, marked as cancelled.", { n: voiding.number })}
+        <ConfirmModal title={t("Cancel payment")} done={t("Payment cancelled")} confirmLabel={t("Cancel this payment")} onClose={() => setVoiding(null)} message={t("Payment #{n} will no longer count. It stays in the list, marked as cancelled.", { n: voiding.number })}
           onConfirm={async () => { await api("DELETE", `/payments/${voiding.id}`); setVoiding(null); reload(); }} />
       )}
     </>

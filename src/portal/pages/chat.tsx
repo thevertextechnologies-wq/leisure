@@ -76,7 +76,7 @@ function GroupModal({ people, onClose, onSubmit, adding }: { people: TeamMember[
   const [chosen, setChosen] = useState<string[]>([]);
   return (
     <Modal title={adding ? t("Add people") : t("New group")} onClose={onClose}>
-      <Form submitLabel={adding ? t("Add") : t("Create group")} footer={<Button onClick={onClose}>{t("Cancel")}</Button>} onSubmit={async (v) => {
+      <Form done={adding ? t("People added") : t("Group created")} submitLabel={adding ? t("Add") : t("Create group")} footer={<Button onClick={onClose}>{t("Cancel")}</Button>} onSubmit={async (v) => {
         if (!chosen.length) throw new Error(t("Choose at least one person"));
         await onSubmit(chosen, v.name);
       }}>
@@ -146,7 +146,7 @@ function ThreadView({ me, room, people, onChanged }: { me: Me; room: Room; peopl
       </div>
       <Composer className="border-t border-line p-3" placeholder={t("Message {title}", { title: roomTitle(room) })} onSend={(body) => api("POST", `/chat/${room.id}/messages`, { body }).then(sent)} onFile={me.uploads ? (file) => api("POST", `/chat/${room.id}/files`, file).then(sent) : undefined} />
       {open === "add" && <GroupModal adding people={people.filter((p) => !data?.members.some((m) => m.id === p.id))} onClose={() => setOpen(null)} onSubmit={async (userIds) => { await api("POST", `/chat/${room.id}/members`, { userIds }); setOpen(null); reload(); }} />}
-      {open === "leave" && <ConfirmModal title={t("Leave group")} confirmLabel={t("Leave group")} onClose={() => setOpen(null)} message={t("Leave {title}? You can only come back if someone adds you.", { title: roomTitle(room) })} onConfirm={async () => { await api("DELETE", `/chat/${room.id}`); navigate("/chat"); onChanged(); }} />}
+      {open === "leave" && <ConfirmModal title={t("Leave group")} done={t("You left the group")} confirmLabel={t("Leave group")} onClose={() => setOpen(null)} message={t("Leave {title}? You can only come back if someone adds you.", { title: roomTitle(room) })} onConfirm={async () => { await api("DELETE", `/chat/${room.id}`); navigate("/chat"); onChanged(); }} />}
     </div>
   );
 }

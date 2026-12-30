@@ -5,9 +5,18 @@ import { t } from "../i18n";
 import { Link } from "../router";
 import type { Me } from "../types";
 import { RemindButton, timeLeft } from "./subscription";
-import { Avatar, cn, day, Empty, minor } from "./ui";
+import { Avatar, cn, day, Empty, minor, toast } from "./ui";
 
 type Notice = { id: string; kind: "EXPIRING" | "EXPIRED" | "NEW_CLIENT" | "RENEWED" | "DUE"; endDate: string | null; amount: number | null; at: string; read: boolean; client: { id: string; name: string; photoUrl: string | null; phone: string | null } };
+
+/** True once per browser session. */
+function firstLook() {
+  try {
+    if (sessionStorage.getItem("leisure.bell")) return false;
+    sessionStorage.setItem("leisure.bell", "1");
+  } catch { /* without storage it is said each time */ }
+  return true;
+}
 
 function sentence(n: Notice, own: boolean, currency: string) {
   if (n.kind === "DUE") return own ? t("{amount} is left to pay. Please pay at the front desk.", { amount: minor(n.amount ?? 0, currency) }) : t("{name} still has to pay {amount}.", { name: n.client.name, amount: minor(n.amount ?? 0, currency) });
@@ -22,7 +31,16 @@ export function NoticeBell({ me }: { me: Me }) {
   const { data, reload } = useApi<{ unread: number; notices: Notice[] }>("/notices");
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
-  usePolling(reload, 60);
+  usePolling(reload, 30);
+  // What arrives while the portal is open is also said on the screen; what was waiting is counted once per visit.
+  const known = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    if (!data) return;
+    const fresh = data.notices.filter((n) => !n.read && !known.current?.has(n.id));
+    if (known.current) fresh.slice(0, 2).forEach((n) => toast(sentence(n, me.user.role === "CLIENT", me.user.currency), false, "news"));
+    else if (data.unread && firstLook()) toast(data.unread === 1 ? t("You have 1 new notification") : t("You have {n} new notifications", { n: data.unread }), false, "news");
+    known.current = new Set([...(known.current ?? []), ...data.notices.map((n) => n.id)]);
+  }, [data, me]);
   useEffect(() => {
     if (!open) return;
     const close = (e: PointerEvent) => !box.current?.contains(e.target as Node) && setOpen(false);

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ButtonHTMLAttributes, type FormEvent, type InputHTMLAttributes, type ReactNode, type Ref, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
-import { Check, Eye, EyeOff, X } from "lucide-react";
+import { Bell, Check, Eye, EyeOff, X } from "lucide-react";
 import { priorities, type Priority } from "../../../shared/config";
 import { errorText } from "../api";
 import { language, locale, t } from "../i18n";
@@ -199,10 +199,10 @@ export function Modal({ title, onClose, children, wide }: { title: string; onClo
   );
 }
 
-export function ConfirmModal({ title, message, confirmLabel, onConfirm, onClose }: { title: string; message: ReactNode; confirmLabel: string; onConfirm: () => Promise<unknown>; onClose: () => void }) {
+export function ConfirmModal({ title, message, confirmLabel, done, onConfirm, onClose }: { title: string; message: ReactNode; confirmLabel: string; /** Said once it is done. */ done: string; onConfirm: () => Promise<unknown>; onClose: () => void }) {
   return (
     <Modal title={title} onClose={onClose}>
-      <Form submitLabel={confirmLabel} onSubmit={onConfirm} footer={<Button onClick={onClose}>{t("Cancel")}</Button>}>
+      <Form submitLabel={confirmLabel} done={done} onSubmit={onConfirm} footer={<Button onClick={onClose}>{t("Cancel")}</Button>}>
         <div className="text-sm text-muted">{message}</div>
       </Form>
     </Modal>
@@ -262,25 +262,55 @@ export function CountUp({ value, format = (n) => Math.round(n).toLocaleString("e
 
 // ---------- Short messages at the top right ----------
 
-type Toast = { id: number; text: string; error: boolean };
+type ToastKind = "good" | "bad" | "news";
+type Toast = { id: number; text: string; kind: ToastKind; ms: number };
 let toasts: Toast[] = [];
 const toastListeners = new Set<() => void>();
 const setToasts = (next: Toast[]) => { toasts = next; toastListeners.forEach((fn) => fn()); };
+const dismiss = (id: number) => setToasts(toasts.filter((x) => x.id !== id));
 let nextToast = 1;
-export function toast(text: string, error = false) {
+/** The third argument is for news from others, such as a notification. */
+export function toast(text: string, error = false, kind: ToastKind = error ? "bad" : "good") {
   const id = nextToast++;
-  setToasts([...toasts, { id, text, error }].slice(-3));
-  setTimeout(() => setToasts(toasts.filter((t) => t.id !== id)), error ? 7000 : 3500);
+  const ms = kind === "good" ? 4000 : 7000;
+  // The same message twice in a row is shown once.
+  setToasts([...toasts.filter((x) => x.text !== text), { id, text, kind, ms }].slice(-3));
+  setTimeout(() => dismiss(id), ms);
 }
+const LATER = "leisure.toast";
+/** For changes that load the page again: the message shows afterwards. */
+export const toastAfterReload = (text: string) => { try { sessionStorage.setItem(LATER, text); } catch { /* without storage there is no message */ } };
+const toastLook = { good: { tone: "green", bar: "bg-leaf", icon: Check }, bad: { tone: "red", bar: "bg-brand", icon: X }, news: { tone: "gold", bar: "bg-gold", icon: Bell } } as const;
 export function Toasts() {
   const shown = useSyncExternalStore((fn) => (toastListeners.add(fn), () => void toastListeners.delete(fn)), () => toasts);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    try {
+      const text = sessionStorage.getItem(LATER);
+      sessionStorage.removeItem(LATER);
+      if (text) toast(text);
+    } catch { /* nothing was kept */ }
+  }, []);
+  // As a popover it lies over open windows too; opening it again puts it on top of the newest one.
+  useEffect(() => {
+    const element = box.current;
+    if (!element?.showPopover) return;
+    if (element.matches(":popover-open")) element.hidePopover();
+    if (shown.length) element.showPopover();
+  }, [shown]);
   return (
-    <div aria-live="polite" className="no-print pointer-events-none fixed end-4 top-20 z-50 grid w-[min(22rem,calc(100vw-2rem))] gap-2">
-      {shown.map((t) => (
-        <p key={t.id} className={cn("flex animate-pop items-center gap-3 rounded-2xl bg-silk px-4 py-3 text-sm font-medium shadow-xl ring-1", t.error ? "text-red-800 ring-red-200" : "ring-navy/10")}>
-          <IconBox tone={t.error ? "red" : "green"} className="size-7">{t.error ? <X size={15} /> : <Check size={15} />}</IconBox><span className="min-w-0 break-words">{t.text}</span>
-        </p>
-      ))}
+    <div ref={box} popover="manual" aria-live="polite" className="no-print pointer-events-none fixed inset-auto end-4 top-20 z-50 m-0 w-[min(23rem,calc(100vw-2rem))] space-y-2 overflow-visible border-0 bg-transparent p-0 text-ink">
+      {shown.map(({ id, text, kind, ms }) => {
+        const { tone, bar, icon: Icon } = toastLook[kind];
+        return (
+          <div key={id} role={kind === "bad" ? "alert" : undefined} className="dark-panel pointer-events-auto relative flex animate-toast items-center gap-3 overflow-hidden rounded-2xl py-3 pe-2 ps-3.5 text-sm font-medium shadow-[0_24px_50px_-16px_rgb(12_15_20/0.65)] ring-1 ring-white/10">
+            <IconBox filled tone={tone}><Icon size={17} /></IconBox>
+            <span className="min-w-0 flex-1 break-words">{text}</span>
+            <button type="button" onClick={() => dismiss(id)} aria-label={t("Close")} className="grid size-9 shrink-0 place-items-center rounded-full text-silk/70 hover:bg-white/10 hover:text-silk"><X size={15} /></button>
+            <span aria-hidden className={cn("absolute inset-x-0 bottom-0 h-1 origin-left animate-countdown rtl:origin-right", bar)} style={{ animationDuration: `${ms}ms` }} />
+          </div>
+        );
+      })}
     </div>
   );
 }

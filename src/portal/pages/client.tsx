@@ -180,13 +180,13 @@ export function ClientPage({ me, id, onCredentials }: { me: Me; id: string; onCr
       {open === "credit" && <CreditModal me={me} client={client} onClose={close} onSaved={savedPaid} />}
       {open === "login" && <LoginModal client={client} onClose={close} onSaved={(c) => { saved(); onCredentials(c); }} />}
       {open === "delete" && (
-        <ConfirmModal title={t("Delete client")} confirmLabel={t("Delete permanently")} onClose={close} message={<>{t("This permanently deletes {name}, their membership history and their login here. To keep the history, set them to inactive instead.", { name: client.name })}</>}
+        <ConfirmModal title={t("Delete client")} done={t("Client deleted")} confirmLabel={t("Delete permanently")} onClose={close} message={<>{t("This permanently deletes {name}, their membership history and their login here. To keep the history, set them to inactive instead.", { name: client.name })}</>}
           onConfirm={async () => { await api("DELETE", `/clients/${id}`); navigate("/clients", true); }} />
       )}
       {open === "plan" && <WithTrainers onClose={close}>{(trainers) => <PlanModal me={me} client={{ ...client, trainerId: client.trainer?.id ?? null }} trainers={withTrainer(trainers, client.trainer)} onClose={close} onSaved={saved} />}</WithTrainers>}
       {open && (open === "session" || (typeof open === "object" && "session" in open)) && <WithTrainers onClose={close}>{(trainers) => <SessionModal me={me} session={typeof open === "object" ? { ...open.session, client } : undefined} clientId={id} clients={[client]} trainers={withTrainer(trainers, client.trainer)} onClose={close} onSaved={saved} />}</WithTrainers>}
       {open && typeof open === "object" && "remove" in open && (
-        <ConfirmModal title={t("Remove membership")} confirmLabel={t("Remove")} onClose={close} message={t("Remove this membership period? Use this to correct a mistake.")}
+        <ConfirmModal title={t("Remove membership")} done={t("Membership removed")} confirmLabel={t("Remove")} onClose={close} message={t("Remove this membership period? Use this to correct a mistake.")}
           onConfirm={async () => { await api("DELETE", `/clients/${id}/subscriptions/${open.remove}`); saved(); }} />
       )}
     </>

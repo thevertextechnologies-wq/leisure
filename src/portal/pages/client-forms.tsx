@@ -124,6 +124,7 @@ export function LoginModal({ client, onClose, onSaved }: { client: ClientDetail;
     <Modal title={client.hasLogin ? t("Set a new password") : t("Create login")} onClose={onClose}>
       <Form
         submitLabel={client.hasLogin ? t("Set password") : t("Create login")}
+        done={client.hasLogin ? t("Password changed") : t("Login created")}
         footer={<Button onClick={onClose}>{t("Cancel")}</Button>}
         onSubmit={async ({ password }) => {
           const { login } = await api<{ login: Credentials["result"] }>("POST", `/clients/${client.id}/login`, { password });

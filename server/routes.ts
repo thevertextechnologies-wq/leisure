@@ -134,6 +134,7 @@ export const routes: Route[] = [
   { method: "POST", pattern: "/organizations", access: OWNER, handle: async ({ session, body }) => orgs.createOrganization(session, orgs.organizationInput.parse(await body())) },
   { method: "GET", pattern: "/organizations/current", access: OWNER, handle: ({ session }) => orgs.getOrganization(session) },
   { method: "PUT", pattern: "/organizations/current", access: OWNER, handle: async ({ session, body }) => orgs.updateOrganization(session, orgs.organizationInput.parse(await body())) },
+  { method: "PUT", pattern: "/organizations/current/name", access: OWNER, handle: async ({ session, body }) => orgs.renameOrganization(session, orgs.organizationNameInput.parse(await body())) },
   { method: "PUT", pattern: "/organizations/current/modules", access: OWNER, handle: async ({ session, body }) => orgs.setModules(session, orgs.modulesInput.parse(await body())) },
   { method: "PUT", pattern: "/organizations/current/logo", access: OWNER, handle: async ({ session, file }) => files.setLogo(session, await file()) },
   { method: "DELETE", pattern: "/organizations/current/logo", access: OWNER, handle: ({ session }) => files.setLogo(session, null) },

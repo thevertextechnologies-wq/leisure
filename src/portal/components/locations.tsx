@@ -76,7 +76,7 @@ export function LocationsCard() {
         <ul className="grid gap-4">{data.map((l) => <LocationItem key={l.id} location={l} onEdit={() => setEditing({ location: l })} onDelete={() => setDeleting(l)} />)}</ul>
       )}
       {editing && <LocationModal {...editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); reload(); }} />}
-      {deleting && <ConfirmModal title={t("Delete location")} confirmLabel={t("Delete location")} onClose={() => setDeleting(null)} message={t("Delete {name}? Clients, classes and attendance stay, without this location.", { name: deleting.name })} onConfirm={async () => { await api("DELETE", `/locations/${deleting.id}`); setDeleting(null); reload(); }} />}
+      {deleting && <ConfirmModal title={t("Delete location")} done={t("Location deleted")} confirmLabel={t("Delete location")} onClose={() => setDeleting(null)} message={t("Delete {name}? Clients, classes and attendance stay, without this location.", { name: deleting.name })} onConfirm={async () => { await api("DELETE", `/locations/${deleting.id}`); setDeleting(null); reload(); }} />}
     </Card>
   );
 }

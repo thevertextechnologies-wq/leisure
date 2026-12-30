@@ -32,8 +32,13 @@ model Company {
   id              String   @id @default(cuid())
   name            String
   industry        String?
+  /// The name in Arabic, as on the trade licence. Shown on receipts.
+  nameAr          String?
   phone           String?
+  phone2          String?
   address         String?
+  /// Printed at the bottom of every receipt.
+  receiptNote     String?
   currency        String   @default("AED")
   timezone        String   @default("Asia/Dubai")
   country         String   @default("AE")

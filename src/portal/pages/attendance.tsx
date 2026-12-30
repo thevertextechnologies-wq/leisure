@@ -90,7 +90,7 @@ function TeamAttendance({ me }: { me: Me }) {
           </Form>
         </Modal>
       )}
-      {deleting && <ConfirmModal title={t("Delete record")} confirmLabel={t("Delete record")} onClose={() => setDeleting(null)} message={t("Delete the record of {person} on {day}?", { person: deleting.person, day: day(deleting.day) })} onConfirm={async () => { await api("DELETE", `/attendance/${deleting.id}`); setDeleting(null); reload(); }} />}
+      {deleting && <ConfirmModal title={t("Delete record")} done={t("Record deleted")} confirmLabel={t("Delete record")} onClose={() => setDeleting(null)} message={t("Delete the record of {person} on {day}?", { person: deleting.person, day: day(deleting.day) })} onConfirm={async () => { await api("DELETE", `/attendance/${deleting.id}`); setDeleting(null); reload(); }} />}
     </div>
   );
 }

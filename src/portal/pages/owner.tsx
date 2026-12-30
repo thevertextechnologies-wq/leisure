@@ -49,7 +49,7 @@ export function PlansPage({ me }: { me: Me }) {
       )}
       {editing && plans && <PriceModal months={editing} plan={plans.find((p) => p.name === termName(editing))} currency={me.user.currency} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); reload(); }} />}
       {deleting && (
-        <ConfirmModal title={t("Delete plan")} confirmLabel={t("Delete plan")} message={t("Delete “{name}”? No client has used it.", { name: deleting.name })} onClose={() => setDeleting(null)}
+        <ConfirmModal title={t("Delete plan")} done={t("Plan deleted")} confirmLabel={t("Delete plan")} message={t("Delete “{name}”? No client has used it.", { name: deleting.name })} onClose={() => setDeleting(null)}
           onConfirm={async () => { await api("DELETE", `/plans/${deleting.id}`); setDeleting(null); reload(); }} />
       )}
     </>

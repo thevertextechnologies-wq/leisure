@@ -98,7 +98,7 @@ export function ClassesPage({ me }: { me: Me }) {
         </Modal>
       )}
       {cancelling && (
-        <ConfirmModal title={t("Cancel class")} confirmLabel={t("Cancel this class")} onClose={() => setCancelling(null)}
+        <ConfirmModal title={t("Cancel class")} done={t("Class cancelled")} confirmLabel={t("Cancel this class")} onClose={() => setCancelling(null)}
           message={t("{name} on {day} has {n} booked. Clients see it as cancelled in their portal, but get no message, so call them if it is soon.", { name: cancelling.name, day: weekday(cancelling.day), n: cancelling.clients.length })}
           onConfirm={async () => { await api("DELETE", `/classes/${cancelling.id}`); setCancelling(null); reload(); }} />
       )}

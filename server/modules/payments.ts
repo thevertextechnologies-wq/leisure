@@ -120,7 +120,7 @@ export async function voidPayment(session: Session, id: string) {
 export async function getReceipt(session: Session, id: string) {
   const payment = await db.payment.findFirst({
     where: { id, companyId: session.companyId, ...(session.role === "CLIENT" ? { client: { userId: session.userId } } : {}) },
-    include: { client: { select: { name: true, photoUrl: true, phone: true, joinedOn: true } }, company: { select: { name: true, address: true, phone: true, logoUrl: true } } },
+    include: { client: { select: { name: true, photoUrl: true, phone: true, joinedOn: true } }, company: { select: { name: true, nameAr: true, address: true, phone: true, phone2: true, logoUrl: true, receiptNote: true } } },
   });
   if (!payment) throw new ApiError(404, "Receipt not found");
   let taking = payment.taking as Taking | null;

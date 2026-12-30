@@ -43,7 +43,7 @@ export function AnnouncementsPage({ me }: { me: Me }) {
           </Form>
         </Modal>
       )}
-      {deleting && <ConfirmModal title={t("Delete announcement")} confirmLabel={t("Delete")} message={t("Delete “{title}”?", { title: deleting.title })} onClose={() => setDeleting(null)} onConfirm={async () => { await api("DELETE", `/announcements/${deleting.id}`); setDeleting(null); reload(); }} />}
+      {deleting && <ConfirmModal title={t("Delete announcement")} done={t("Announcement deleted")} confirmLabel={t("Delete")} message={t("Delete “{title}”?", { title: deleting.title })} onClose={() => setDeleting(null)} onConfirm={async () => { await api("DELETE", `/announcements/${deleting.id}`); setDeleting(null); reload(); }} />}
     </>
   );
 }

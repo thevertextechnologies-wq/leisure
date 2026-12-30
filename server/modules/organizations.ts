@@ -10,7 +10,10 @@ const optionalText = (max: number) => z.string().trim().max(max).transform((v) =
 export const organizationInput = z.object({
   name: z.string().trim().min(2, "Enter the organization's name").max(100),
   industry: optionalText(60),
+  nameAr: optionalText(150),
   phone: optionalText(30),
+  phone2: optionalText(30),
+  receiptNote: optionalText(300),
   address: optionalText(300),
   country: z.enum(Object.keys(countries) as [Country, ...Country[]]),
   trn: z.preprocess((v) => (v === "" ? null : v), z.string().trim().regex(/^\d{15}$/, "A TRN has 15 digits").nullish()),
@@ -45,7 +48,7 @@ export async function listOrganizations(session: Session) {
 export const getOrganization = (session: Session) =>
   db.company.findUniqueOrThrow({
     where: { id: session.companyId },
-    select: { id: true, name: true, industry: true, phone: true, address: true, currency: true, country: true, trn: true },
+    select: { id: true, name: true, nameAr: true, industry: true, phone: true, phone2: true, address: true, receiptNote: true, currency: true, country: true, trn: true },
   });
 
 /** Creates an organization owned by the current owner and moves this session into it. */
@@ -72,6 +75,15 @@ export async function updateOrganization(session: Session, input: z.infer<typeof
   await db.$transaction([
     db.company.update({ where: { id: session.companyId }, data: { ...input, ...local } }),
     audit(db, session, "organization.update", session.companyId, input.name),
+  ]);
+}
+
+export const organizationNameInput = organizationInput.pick({ name: true });
+
+export async function renameOrganization(session: Session, { name }: z.infer<typeof organizationNameInput>) {
+  await db.$transaction([
+    db.company.update({ where: { id: session.companyId }, data: { name } }),
+    audit(db, session, "organization.update", session.companyId, `${session.companyName} → ${name}`),
   ]);
 }
 

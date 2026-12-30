@@ -3,7 +3,7 @@ import { Camera, FileText, ImagePlus, SwitchCamera, Upload, X } from "lucide-rea
 import { api, errorText } from "../api";
 import { t } from "../i18n";
 import type { StoredFile } from "../types";
-import { Alert, Avatar, Button, Card, cn, ConfirmModal, day, Empty, Modal } from "./ui";
+import { Alert, Avatar, Button, Card, cn, ConfirmModal, day, Empty, Modal, toast } from "./ui";
 
 const MAX_BYTES = 4 * 1024 * 1024;
 
@@ -55,11 +55,12 @@ export function FileButton({ label, accept, busy, onPick, icon, capture }: { ico
 function useAction(onChanged: () => void) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const run = async (action: () => Promise<unknown>) => {
+  const run = async (action: () => Promise<unknown>, done: string) => {
     setBusy(true);
     setError("");
     try {
       await action();
+      toast(done);
       onChanged();
     } catch (e) {
       setError(errorText(e));
@@ -139,14 +140,14 @@ function CameraModal({ onClose, onTake }: { onClose: () => void; onTake: (file: 
 export function ImageUpload({ label, name, url, path, fit, onChanged }: { label: "photo" | "logo"; name: string; url: string | null; path: string; fit?: "fill" | "fit"; onChanged: () => void }) {
   const { busy, error, run } = useAction(onChanged);
   const [camera, setCamera] = useState(false);
-  const save = (file: File) => run(async () => api("PUT", path, await shrinkImage(file)));
+  const save = (file: File) => run(async () => api("PUT", path, await shrinkImage(file)), label === "photo" ? t("Photo saved") : t("Logo saved"));
   return (
     <div>
       <div className="flex flex-wrap items-center gap-3">
         <Avatar name={name} url={url} size="size-20" fit={fit} />
         <FileButton label={url ? t(label === "photo" ? "Change photo" : "Change logo") : t(label === "photo" ? "Upload photo" : "Upload logo")} accept={IMAGE_TYPES} busy={busy} onPick={save} />
         {label === "photo" && <Button disabled={busy} onClick={() => setCamera(true)}><Camera size={16} /> {t("Take a photo")}</Button>}
-        {url && <Button variant="danger" disabled={busy} onClick={() => run(() => api("DELETE", path))}>{t("Remove")}</Button>}
+        {url && <Button variant="danger" disabled={busy} onClick={() => run(() => api("DELETE", path), label === "photo" ? t("Photo removed") : t("Logo removed"))}>{t("Remove")}</Button>}
       </div>
       {error && <div className="mt-3"><Alert>{error}</Alert></div>}
       {camera && <CameraModal onClose={() => setCamera(false)} onTake={(file) => { setCamera(false); void save(file); }} />}
@@ -159,7 +160,7 @@ export function PicturesCard({ base, addPath, pictures, canUpload, canDelete, hi
   const { busy, error, run } = useAction(onChanged);
   const [deleting, setDeleting] = useState<StoredFile | null>(null);
   return (
-    <Card title={t("Pictures")} icon={<ImagePlus size={16} />} className={className} action={canUpload && <FileButton label={t("Add picture")} accept={IMAGE_TYPES} busy={busy} onPick={(file) => run(async () => api("POST", addPath, new File([await shrinkImage(file, 1600)], file.name)))} />}>
+    <Card title={t("Pictures")} icon={<ImagePlus size={16} />} className={className} action={canUpload && <FileButton label={t("Add picture")} accept={IMAGE_TYPES} busy={busy} onPick={(file) => run(async () => api("POST", addPath, new File([await shrinkImage(file, 1600)], file.name)), t("Picture added"))} />}>
       {error && <Alert>{error}</Alert>}
       {!pictures.length ? <Empty>{t("No pictures yet. {hint}", { hint })}</Empty> : (
         <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
@@ -173,7 +174,7 @@ export function PicturesCard({ base, addPath, pictures, canUpload, canDelete, hi
         </ul>
       )}
       {deleting && (
-        <ConfirmModal title={t("Delete picture")} confirmLabel={t("Delete picture")} message={t("Permanently delete the picture from {createdAt}?", { createdAt: day(deleting.createdAt) })} onClose={() => setDeleting(null)}
+        <ConfirmModal title={t("Delete picture")} done={t("Picture deleted")} confirmLabel={t("Delete picture")} message={t("Permanently delete the picture from {createdAt}?", { createdAt: day(deleting.createdAt) })} onClose={() => setDeleting(null)}
           onConfirm={async () => { await api("DELETE", `${base.replace("/api/v1", "")}/${deleting.id}`); setDeleting(null); onChanged(); }} />
       )}
     </Card>
@@ -185,7 +186,7 @@ export function FilesCard({ clientId, files, canUpload, canDelete, onChanged }: 
   const [deleting, setDeleting] = useState<StoredFile | null>(null);
   const path = `/clients/${clientId}/files`;
   const add = (file: File) =>
-    run(async () => api("POST", path, await prepareUpload(file)));
+    run(async () => api("POST", path, await prepareUpload(file)), t("Document added"));
   return (
     <Card title={t("Documents")} icon={<FileText size={16} />} tone="blue" action={canUpload && <FileButton label={t("Add document")} accept={FILE_TYPES} busy={busy} onPick={add} />}>
       {error && <Alert>{error}</Alert>}
@@ -205,7 +206,7 @@ export function FilesCard({ clientId, files, canUpload, canDelete, onChanged }: 
         </ul>
       )}
       {deleting && (
-        <ConfirmModal title={t("Delete file")} confirmLabel={t("Delete file")} message={t("Permanently delete “{name}”?", { name: deleting.name })} onClose={() => setDeleting(null)}
+        <ConfirmModal title={t("Delete file")} done={t("File deleted")} confirmLabel={t("Delete file")} message={t("Permanently delete “{name}”?", { name: deleting.name })} onClose={() => setDeleting(null)}
           onConfirm={async () => { await api("DELETE", `${path}/${deleting.id}`); setDeleting(null); onChanged(); }} />
       )}
     </Card>

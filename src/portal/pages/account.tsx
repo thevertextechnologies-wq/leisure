@@ -5,7 +5,7 @@ import { moduleList, roleLabels, type ModuleKey } from "../../../shared/config";
 import { api, errorText, useApi } from "../api";
 import { type Language, language, languages, setLanguage, t, tServer } from "../i18n";
 import { LocationsCard } from "../components/locations";
-import { Backdrop, LanguageSelect, OrganizationFields } from "../components/Shell";
+import { Backdrop, LanguageSelect, OrganizationFields, type Organization } from "../components/Shell";
 import { ImageUpload } from "../components/uploads";
 import { Alert, Avatar, Badge, Button, Card, cn, dateTime, Empty, Field, Form, IconBox, Input, Loading, Modal, PasswordInput, toast } from "../components/ui";
 import { Link } from "../router";
@@ -71,6 +71,7 @@ function PasswordForm({ isOwner, onDone }: { isOwner: boolean; onDone: () => voi
   return (
     <Form
       submitLabel={t("Change password")}
+      done={t("Password changed")}
       onSubmit={async ({ currentPassword, newPassword, repeat }) => {
         if (newPassword !== repeat) throw new Error(t("The new passwords don't match"));
         await api("POST", "/auth/change-password", { currentPassword, newPassword });
@@ -197,7 +198,7 @@ function TwoStepCard() {
       )}
       {open === "off" && (
         <Modal title={t("Turn off two-step sign-in")} onClose={close}>
-          <Form submitLabel={t("Turn off")} footer={<Button onClick={close}>{t("Cancel")}</Button>} onSubmit={(values) => api("POST", "/auth/two-step/off", values).then(close)}>{askPassword}</Form>
+          <Form submitLabel={t("Turn off")} done={t("Two-step sign-in is off")} footer={<Button onClick={close}>{t("Cancel")}</Button>} onSubmit={(values) => api("POST", "/auth/two-step/off", values).then(close)}>{askPassword}</Form>
         </Modal>
       )}
       {open === "on" && (
@@ -209,7 +210,7 @@ function TwoStepCard() {
               <div className="flex justify-end gap-2"><Button onClick={() => navigator.clipboard.writeText(codes.join("\n")).then(() => toast(t("Copied")), () => {})}>{t("Copy")}</Button><Button variant="primary" onClick={close}>{t("I saved them")}</Button></div>
             </>
           ) : setup ? (
-            <Form key="code" submitLabel={t("Turn on")} footer={<Button onClick={close}>{t("Cancel")}</Button>} onSubmit={(values) => api<{ recoveryCodes: string[] }>("PUT", "/auth/two-step", values).then((r) => setCodes(r.recoveryCodes))}>
+            <Form key="code" submitLabel={t("Turn on")} done={t("Two-step sign-in is on")} footer={<Button onClick={close}>{t("Cancel")}</Button>} onSubmit={(values) => api<{ recoveryCodes: string[] }>("PUT", "/auth/two-step", values).then((r) => setCodes(r.recoveryCodes))}>
               <p className="text-sm">{t("Scan this with your authenticator app, then type the 6 digits it shows.")}</p>
               <img alt={t("QR code for your authenticator app")} src={`data:image/svg+xml,${encodeURIComponent(renderSVG(setup.uri))}`} className="mx-auto size-52" />
               <p className="text-center text-xs text-muted">{t("Can't scan? Type this key into the app:")}<bdi dir="ltr" className="mt-1 block break-all font-mono text-sm text-ink">{setup.secret.match(/.{4}/g)!.join(" ")}</bdi></p>
@@ -245,7 +246,7 @@ function ModulesCard({ me, onChanged }: { me: Me; onChanged: () => void }) {
     setBusy(true);
     setError("");
     const disabled = moduleList.map((m) => m.key).filter((k) => (k === key ? !on : !me.user.modules.includes(k)));
-    await api("PUT", "/organizations/current/modules", { disabled }).then(onChanged, (e) => setError(errorText(e)));
+    await api("PUT", "/organizations/current/modules", { disabled }).then(() => { toast(on ? t("Module switched on") : t("Module switched off")); onChanged(); }, (e) => setError(errorText(e)));
     setBusy(false);
   }
   return (
@@ -276,7 +277,7 @@ function AccountCard({ me, onChanged }: { me: Me; onChanged: () => void }) {
   const [saves, setSaves] = useState(0);
   return (
     <Card title={t("Your account")} icon={<UserRound size={16} />} tone="red">
-      <Form key={saves} submitLabel={t("Save account")} onSubmit={async (values) => { await api("PUT", "/auth/account", values); setSaves(saves + 1); onChanged(); }}>
+      <Form key={saves} done={t("Saved")} submitLabel={t("Save account")} onSubmit={async (values) => { await api("PUT", "/auth/account", values); setSaves(saves + 1); onChanged(); }}>
         <Field label={t("Your name")}><Input name="name" required minLength={2} maxLength={120} autoComplete="name" defaultValue={me.user.name} /></Field>
         <Field label={t("Sign-in email")}><Input name="email" type="email" required autoComplete="email" defaultValue={me.user.email} /></Field>
         <Field label={t("Current password")} hint={t("To confirm it's you.")}><PasswordInput name="currentPassword" autoComplete="current-password" required /></Field>
@@ -287,13 +288,13 @@ function AccountCard({ me, onChanged }: { me: Me; onChanged: () => void }) {
 }
 
 function OrganizationCard({ me, onChanged }: { me: Me; onChanged: () => void }) {
-  const { data, error } = useApi<{ name: string; industry: string | null; phone: string | null; address: string | null; country: string; trn: string | null }>("/organizations/current", { fresh: true });
+  const { data, error } = useApi<Organization>("/organizations/current", { fresh: true });
   const [saved, setSaved] = useState(false);
   return (
     <Card title={t("Organization details")} icon={<Building2 size={16} />} tone="dark">
       {me.uploads && <div className="mb-5"><ImageUpload label="logo" name={me.user.companyName} url={me.user.logoUrl} fit="fit" path="/organizations/current/logo" onChanged={onChanged} /></div>}
       {!data ? <Loading error={error} /> : (
-        <Form submitLabel={t("Save")} onSubmit={async (values) => { setSaved(false); await api("PUT", "/organizations/current", values); setSaved(true); onChanged(); }}>
+        <Form submitLabel={t("Save")} done={t("Saved")} onSubmit={async (values) => { setSaved(false); await api("PUT", "/organizations/current", values); setSaved(true); onChanged(); }}>
           <OrganizationFields value={data} />
           <p className="text-sm text-muted">{t("Clients see the phone and address in their portal.")}</p>
           {saved && <p role="status" className="text-sm text-leaf-dark">{t("Saved.")}</p>}

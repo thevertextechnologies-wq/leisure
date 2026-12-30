@@ -134,7 +134,7 @@ export function BoardPage({ me, id }: { me: Me; id: string }) {
         ))}
       </div>
       {dialog === "board" && <BoardModal board={board} onClose={close} onSaved={saved} />}
-      {dialog === "delete" && <ConfirmModal title={t("Delete board")} confirmLabel={t("Delete board")} onClose={close} message={t("Permanently delete “{name}” with all its cards, comments and files?", { name: board.name })} onConfirm={async () => { await api("DELETE", `/boards/${id}`); navigate("/boards", true); }} />}
+      {dialog === "delete" && <ConfirmModal title={t("Delete board")} done={t("Board deleted")} confirmLabel={t("Delete board")} onClose={close} message={t("Permanently delete “{name}” with all its cards, comments and files?", { name: board.name })} onConfirm={async () => { await api("DELETE", `/boards/${id}`); navigate("/boards", true); }} />}
       {dialog && typeof dialog === "object" && "list" in dialog && <ListModal boardId={id} list={dialog.list} onClose={close} onSaved={saved} />}
       {dialog && typeof dialog === "object" && "card" in dialog && <CardModal me={me} board={board} cardId={dialog.card} onClose={close} onChanged={reload} onMove={(listId) => move(dialog.card, listId, null)} />}
     </>
@@ -148,7 +148,7 @@ function NewCard({ listId, onAdded }: { listId: string; onAdded: () => void }) {
     <form className="mt-3 flex gap-2" onSubmit={async (e) => {
       e.preventDefault();
       setBusy(true);
-      await api("POST", `/lists/${listId}/cards`, { title }).then(() => { setTitle(""); onAdded(); }, failed);
+      await api("POST", `/lists/${listId}/cards`, { title }).then(() => { toast(t("Card added")); setTitle(""); onAdded(); }, failed);
       setBusy(false);
     }}>
       <Input aria-label={t("New card")} placeholder={t("Add a card")} required minLength={2} maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} className="mt-0!" />
@@ -160,7 +160,7 @@ function NewCard({ listId, onAdded }: { listId: string; onAdded: () => void }) {
 function ListModal({ boardId, list, onClose, onSaved }: { boardId: string; list: List | null; onClose: () => void; onSaved: () => void }) {
   return (
     <Modal title={list ? t("Edit list") : t("Add list")} onClose={onClose}>
-      <Form submitLabel={t("Save list")} footer={list && !list.cards.length ? <Button variant="danger" onClick={() => api("DELETE", `/lists/${list.id}`).then(onSaved, failed)}>{t("Delete list")}</Button> : <Button onClick={onClose}>{t("Cancel")}</Button>}
+      <Form submitLabel={t("Save list")} done={t("List saved")} footer={list && !list.cards.length ? <Button variant="danger" onClick={() => api("DELETE", `/lists/${list.id}`).then(() => { toast(t("List deleted")); onSaved(); }, failed)}>{t("Delete list")}</Button> : <Button onClick={onClose}>{t("Cancel")}</Button>}
         onSubmit={async (v) => { await api(list ? "PUT" : "POST", list ? `/lists/${list.id}` : `/boards/${boardId}/lists`, { name: v.name, isDone: v.isDone === "on" }); onSaved(); }}>
         <Field label={t("Name")}><Input name="name" required maxLength={80} defaultValue={list?.name} /></Field>
         <Checkbox name="isDone" label={t("Cards in this list are finished")} defaultChecked={list?.isDone} />
@@ -223,8 +223,8 @@ function CardForm({ me, board, list, card, reload, onClose, onChanged, onMove }:
       <div className="space-y-6 border-line max-md:border-t max-md:pt-5 md:border-s md:ps-6">
         {(me.uploads || card.attachments.length > 0) && (
           <section>
-            <div className="flex items-center justify-between gap-2"><h3 className="font-semibold">{t("Files")}</h3>{me.uploads && <FileButton label={t("Add file")} accept={FILE_TYPES} busy={busy} onPick={async (file) => { setBusy(true); await prepareUpload(file).then((f) => api("POST", `/cards/${card.id}/files`, f)).then(reload, failed); setBusy(false); }} />}</div>
-            <Attachments files={card.attachments} onDelete={(f) => api("DELETE", `/cards/${card.id}/files/${f.id}`).then(reload, failed)} />
+            <div className="flex items-center justify-between gap-2"><h3 className="font-semibold">{t("Files")}</h3>{me.uploads && <FileButton label={t("Add file")} accept={FILE_TYPES} busy={busy} onPick={async (file) => { setBusy(true); await prepareUpload(file).then((f) => api("POST", `/cards/${card.id}/files`, f)).then(() => { toast(t("File added")); reload(); }, failed); setBusy(false); }} />}</div>
+            <Attachments files={card.attachments} onDelete={(f) => api("DELETE", `/cards/${card.id}/files/${f.id}`).then(() => { toast(t("File deleted")); reload(); }, failed)} />
           </section>
         )}
         <section>
@@ -233,7 +233,7 @@ function CardForm({ me, board, list, card, reload, onClose, onChanged, onMove }:
           <Composer placeholder={t("Write a comment")} onSend={(body) => api("POST", `/cards/${card.id}/comments`, { body }).then(reload)} />
         </section>
       </div>
-      {deleting && <ConfirmModal title={t("Delete card")} confirmLabel={t("Delete card")} onClose={() => setDeleting(false)} message={t("Permanently delete “{title}” with its comments and files?", { title: card.title })} onConfirm={async () => { await api("DELETE", `/cards/${card.id}`); onClose(); onChanged(); }} />}
+      {deleting && <ConfirmModal title={t("Delete card")} done={t("Card deleted")} confirmLabel={t("Delete card")} onClose={() => setDeleting(false)} message={t("Permanently delete “{title}” with its comments and files?", { title: card.title })} onConfirm={async () => { await api("DELETE", `/cards/${card.id}`); onClose(); onChanged(); }} />}
     </div>
   );
 }

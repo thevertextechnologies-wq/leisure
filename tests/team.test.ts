@@ -65,6 +65,15 @@ test("roles: who may create logins, and what each role reaches", async () => {
   assert.equal(await status("DELETE", `/clients/${clientId}`, as("Rida")), 403);
   assert.equal(await status("POST", "/locations", as("Mona"), {}), 403);
 
+  // The name of the organization: only the owner changes it, and only of the open one.
+  for (const cookie of [as("Mona"), as("Rida"), as("Tariq"), client]) assert.equal(await status("PUT", "/organizations/current/name", cookie, { name: "Taken over" }), 403);
+  assert.equal(await status("PUT", "/organizations/current/name", owner, { name: " " }), 400);
+  const { name: oldName, ...details } = await get("/organizations/current");
+  assert.equal(await status("PUT", "/organizations/current/name", owner, { name: "New Name Gym", country: "PK" }), 200);
+  assert.deepEqual(await get("/organizations/current"), { name: "New Name Gym", ...details });
+  assert.equal((await get("/auth/me", as("Rida"))).user.companyName, "New Name Gym");
+  assert.equal(await status("PUT", "/organizations/current/name", owner, { name: oldName }), 200);
+
   // Dashboards contain only what the role may see.
   const trainer = await get("/dashboard", as("Tariq"));
   assert.deepEqual([trainer.clients, trainer.income, trainer.visits, trainer.onDuty], [null, null, null, null]);

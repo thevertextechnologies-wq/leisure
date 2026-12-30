@@ -3,7 +3,7 @@ import { ScanLine, Users } from "lucide-react";
 import { api, errorText, RequestError, useApi } from "../api";
 import { t } from "../i18n";
 import { DateInput } from "../components/calendar";
-import { Alert, Avatar, Button, Card, clock, ConfirmModal, Empty, Field, Input, Loading, PageHeader, Select, StateBadge, today } from "../components/ui";
+import { Alert, Avatar, Button, Card, clock, ConfirmModal, Empty, Field, Input, Loading, PageHeader, Select, StateBadge, today, toast } from "../components/ui";
 import { useLocations } from "../components/locations";
 import type { ClientRow, Me } from "../types";
 
@@ -29,6 +29,7 @@ export function CheckInsPage({ me }: { me: Me }) {
     try {
       await api("POST", "/checkins", { clientId: client.id, allowWithoutMembership, locationId });
       setDone(t("{name} is checked in.", { name: client.name }));
+      toast(t("{name} is checked in.", { name: client.name }));
       setSearch("");
       visits.reload();
     } catch (e) {
@@ -70,7 +71,7 @@ export function CheckInsPage({ me }: { me: Me }) {
                   <Avatar name={v.client.name} url={v.client.photoUrl} size="size-8" />
                   <span className="min-w-0 flex-1"><span className="block truncate font-medium">{v.client.name}</span>{v.location && <span className="block truncate text-muted">{v.location}</span>}</span>
                   <span className="tabular-nums text-muted">{clock(v.at, me.user.timezone)}</span>
-                  <button type="button" className="font-medium text-red-700 hover:underline" onClick={() => api("DELETE", `/checkins/${v.id}`).then(visits.reload, (e) => setError(errorText(e)))}>{t("Undo")}</button>
+                  <button type="button" className="font-medium text-red-700 hover:underline" onClick={() => api("DELETE", `/checkins/${v.id}`).then(() => { toast(t("Visit removed")); visits.reload(); }, (e) => setError(errorText(e)))}>{t("Undo")}</button>
                 </li>
               ))}
             </ul>
@@ -78,7 +79,7 @@ export function CheckInsPage({ me }: { me: Me }) {
         </Card>
       </div>
       {asking && (
-        <ConfirmModal title={t("No running membership")} confirmLabel={t("Check in anyway")} message={t("{name} has no running membership today.", { name: asking.name })} onClose={() => setAsking(null)}
+        <ConfirmModal title={t("No running membership")} done="" confirmLabel={t("Check in anyway")} message={t("{name} has no running membership today.", { name: asking.name })} onClose={() => setAsking(null)}
           onConfirm={async () => { await checkIn(asking, true); setAsking(null); }} />
       )}
     </>

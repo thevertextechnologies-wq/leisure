@@ -189,7 +189,7 @@ test("owner changes their own sign-in email", async () => {
 });
 
 test("payments: VAT, receipt numbers, balance, void, privacy", async () => {
-  const org = (trn: string) => call("PUT", "/organizations/current", { cookie: owner, body: { name: "Gym", country: "AE", trn } });
+  const org = (trn: string) => call("PUT", "/organizations/current", { cookie: owner, body: { name: "Gym", nameAr: "نادي", phone: "056", phone2: "050", receiptNote: "Not refundable", country: "AE", trn } });
   assert.equal((await org("123")).status, 400);
   assert.equal((await org("100000000000003")).status, 200);
   const plan = await call("POST", "/plans", { cookie: owner, body: { name: "Paid", price: 315, durationMonths: 1 } });
@@ -209,6 +209,7 @@ test("payments: VAT, receipt numbers, balance, void, privacy", async () => {
   assert.equal(receipt.amount, 21000);
   assert.equal(receipt.vat, 1000);
   assert.equal(receipt.trn, "100000000000003");
+  assert.deepEqual(receipt.organization, { name: "Gym", nameAr: "نادي", address: null, phone: "056", phone2: "050", logoUrl: null, receiptNote: "Not refundable" });
   let list = (await call("GET", "/payments", { cookie: owner })).data;
   assert.deepEqual(list.payments.map((p: any) => p.number), [3, 2, 1]);
   assert.deepEqual(list.owing.map((o: any) => [o.id, o.balance]).sort(), [[a, 10500], [b, 20000]].sort());

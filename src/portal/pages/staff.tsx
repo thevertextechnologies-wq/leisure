@@ -92,7 +92,7 @@ export function StaffPage({ me, onCredentials }: { me: Me; onCredentials: (c: Cr
       {editing && <StaffModal me={me} staff={editing === "new" ? null : editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); reload(); }} />}
       {login && <StaffLoginModal me={me} staff={login} onClose={() => setLogin(null)} onSaved={(c) => { setLogin(null); reload(); if (c) onCredentials(c); }} />}
       {deleting && (
-        <ConfirmModal title={t("Delete staff member")} confirmLabel={t("Delete")} onClose={() => setDeleting(null)} message={t("Delete {name}? Their login here is removed too. Their classes stay, without a name. If they left, edit them and untick “Works here” instead.", { name: deleting.name })}
+        <ConfirmModal title={t("Delete staff member")} done={t("Staff member deleted")} confirmLabel={t("Delete")} onClose={() => setDeleting(null)} message={t("Delete {name}? Their login here is removed too. Their classes stay, without a name. If they left, edit them and untick “Works here” instead.", { name: deleting.name })}
           onConfirm={async () => { await api("DELETE", `/staff/${deleting.id}`); setDeleting(null); reload(); }} />
       )}
     </>
@@ -137,7 +137,7 @@ function StaffLoginModal({ me, staff, onClose, onSaved }: { me: Me; staff: Staff
   if (!staff.email) return <Modal title={t("Create login")} onClose={onClose}><p className="text-sm">{t("{name} needs an email address to sign in. Add it under Edit first.", { name: staff.name })}</p><div className="mt-5 flex justify-end"><Button variant="primary" onClick={onClose}>{t("Done")}</Button></div></Modal>;
   return (
     <Modal title={staff.role ? t("Login and role") : t("Create login")} onClose={onClose}>
-      <Form submitLabel={staff.role ? t("Save") : t("Create login")} footer={<Button onClick={onClose}>{t("Cancel")}</Button>} onSubmit={async (v) => {
+      <Form done={staff.role ? t("Saved") : t("Login created")} submitLabel={staff.role ? t("Save") : t("Create login")} footer={<Button onClick={onClose}>{t("Cancel")}</Button>} onSubmit={async (v) => {
         const { login } = await api<{ login: Credentials["result"] | "role" }>("POST", `/staff/${staff.id}/login`, { role, ...(v.password ? { password: v.password } : {}) });
         onSaved(login === "role" ? null : { email: staff.email!, password: v.password, result: login });
       }}>

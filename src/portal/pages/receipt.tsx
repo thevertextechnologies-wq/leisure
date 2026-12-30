@@ -8,7 +8,7 @@ import { Link } from "../router";
 import type { Kind, Me, Payment } from "../types";
 
 type Taking = { plan: string | null; from: string | null; until: string | null; trainer: string | null; training: string[]; kind?: Kind | null; price?: number | null; due?: number; credit?: number; receivedBy?: string; before?: number };
-type Receipt = Payment & { trn: string | null; clientId: string; clientName: string; clientPhotoUrl: string | null; clientPhone: string | null; clientJoinedOn: string; taking: Taking | null; organization: { name: string; logoUrl: string | null; address: string | null; phone: string | null } };
+type Receipt = Payment & { trn: string | null; clientId: string; clientName: string; clientPhotoUrl: string | null; clientPhone: string | null; clientJoinedOn: string; taking: Taking | null; organization: { name: string; nameAr: string | null; logoUrl: string | null; address: string | null; phone: string | null; phone2: string | null; receiptNote: string | null } };
 
 export const voucherNumber = (n: number) => `RV-${String(n).padStart(5, "0")}`;
 /** What the portal writes itself is translated; typed text stays as it is. */
@@ -40,8 +40,9 @@ export function ReceiptPage({ me, id }: { me: Me; id: string }) {
                 : <span aria-hidden className="grid size-14 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-brand to-gold text-2xl font-extrabold">{org.name[0]?.toUpperCase()}</span>}
               <div className="min-w-0">
                 <p className="break-words text-xl font-bold">{org.name}</p>
+                {org.nameAr && <p lang="ar" dir="rtl" className="break-words text-right font-semibold text-gold ltr:text-left">{org.nameAr}</p>}
                 {org.address && <p className="text-silk/75">{org.address}</p>}
-                {org.phone && <p className="text-silk/75"><bdi dir="ltr">{org.phone}</bdi></p>}
+                {(org.phone || org.phone2) && <p className="text-silk/75">{[org.phone, org.phone2].filter(Boolean).map((phone, i) => <span key={phone}>{i > 0 && " / "}<bdi dir="ltr">{phone}</bdi></span>)}</p>}
                 {data.trn && <p className="text-silk/75">{t("TRN {trn}", { trn: data.trn })}</p>}
               </div>
             </div>
@@ -113,6 +114,7 @@ export function ReceiptPage({ me, id }: { me: Me; id: string }) {
         <div aria-hidden className="relative border-t-2 border-dashed border-navy/20"><span className="absolute -start-3 -top-3 size-6 rounded-full bg-canvas print:bg-white" /><span className="absolute -end-3 -top-3 size-6 rounded-full bg-canvas print:bg-white" /></div>
         <footer className="px-6 pb-6 pt-14 sm:px-8">
           <div className="grid grid-cols-2 gap-10 text-center text-xs text-muted"><p className="border-t border-ink/40 pt-2">{t("Received by")}</p><p className="border-t border-ink/40 pt-2">{t("Client's signature")}</p></div>
+          {org.receiptNote && <p dir="auto" className="mt-6 whitespace-pre-line rounded-xl bg-gold-soft px-4 py-2.5 text-center text-xs font-medium text-gold-dark">{org.receiptNote}</p>}
           {!data.voided && <p className="mt-6 text-center font-semibold">{t("Thank you, {name}!", { name: data.clientName })}</p>}
         </footer>
       </article>

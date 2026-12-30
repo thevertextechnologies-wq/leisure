@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Activity, BarChart3, Building2, CalendarDays, ChevronDown, Clock, Compass, CreditCard, Dumbbell, IdCard, KanbanSquare, LayoutDashboard, Languages, LogOut, MapPin, Megaphone, Menu, MessagesSquare, Plus, ScanLine, Settings, Sparkles, Tags, TicketCheck, UserCog, Users } from "lucide-react";
+import { Activity, BarChart3, Building2, CalendarDays, ChevronDown, Clock, Compass, CreditCard, Dumbbell, IdCard, KanbanSquare, LayoutDashboard, Languages, LogOut, MapPin, Megaphone, Menu, MessagesSquare, Plus, ScanLine, Settings, Sparkles, Tags, TicketCheck, UserCog, Users, Pencil } from "lucide-react";
 import { COACHES, countries, DESK, MANAGERS, MONEY, REPORTS, roleLabels, TEAM, type ModuleKey, type Role } from "../../../shared/config";
 import { api, errorText, prefetch, useApi, usePolling } from "../api";
 import { currentPosition } from "../geo";
@@ -9,7 +9,7 @@ import type { Me } from "../types";
 import { Assistant } from "./assistant";
 import { NoticeBell } from "./bell";
 import { Tour, tourSeen } from "./tour";
-import { Avatar, Button, cn, Field, Form, Input, Modal, Select, thumbnail, toast, Toasts } from "./ui";
+import { Avatar, Button, cn, Field, Form, Input, Modal, Select, thumbnail, toast, Toasts, Textarea, toastAfterReload } from "./ui";
 
 type NavItem = { href: string; label: string; icon: typeof Users; roles: Role[]; module?: ModuleKey };
 const CLIENT: Role[] = ["CLIENT"];
@@ -159,6 +159,7 @@ function Groups({ groups, path, onNavigate, badges }: { groups: { title: string;
 /** One tab per organization. Only the owner can add more. */
 function OrganizationTabs({ me, className }: { me: Me; className?: string }) {
   const [adding, setAdding] = useState(false);
+  const [renaming, setRenaming] = useState(false);
   const isOwner = me.user.role === "OWNER";
   if (!isOwner && me.organizations.length < 2) return null;
   return (
@@ -167,15 +168,23 @@ function OrganizationTabs({ me, className }: { me: Me; className?: string }) {
         {me.organizations.map((org) => (
           <button
             key={org.membershipId} type="button" aria-pressed={org.isActive}
-            onClick={() => !org.isActive && api("POST", "/organizations/switch", { membershipId: org.membershipId }).then(openHome, (e) => toast(errorText(e), true))}
+            onClick={() => !org.isActive && api("POST", "/organizations/switch", { membershipId: org.membershipId }).then(() => { toastAfterReload(t("You are now in {name}", { name: org.name })); openHome(); }, (e) => toast(errorText(e), true))}
             className={cn("min-h-8 max-w-48 truncate rounded-full px-4 text-sm font-semibold transition", org.isActive ? "bg-navy text-silk shadow-md" : "text-muted hover:text-ink")}
           >{org.name}</button>
         ))}
       </div>
+      {isOwner && <button type="button" onClick={() => setRenaming(true)} aria-label={t("Change the organization's name")} title={t("Change the organization's name")} className="grid size-9 shrink-0 place-items-center rounded-full text-muted hover:bg-gold-soft hover:text-ink"><Pencil size={16} /></button>}
       {isOwner && <button type="button" onClick={() => setAdding(true)} aria-label={t("Add organization")} className="grid size-9 shrink-0 place-items-center rounded-full text-brand hover:bg-gold-soft"><Plus size={18} /></button>}
+      {renaming && (
+        <Modal title={t("Change the organization's name")} onClose={() => setRenaming(false)}>
+          <Form submitLabel={t("Save")} footer={<Button onClick={() => setRenaming(false)}>{t("Cancel")}</Button>} onSubmit={(values) => api("PUT", "/organizations/current/name", values).then(() => { toastAfterReload(t("The name is changed")); window.location.reload(); })}>
+            <Field label={t("Name")} hint={t("The new name shows everywhere: for the team, for clients and on receipts.")}><Input name="name" required minLength={2} maxLength={100} autoFocus defaultValue={me.user.companyName} /></Field>
+          </Form>
+        </Modal>
+      )}
       {adding && (
         <Modal title={t("Add organization")} onClose={() => setAdding(false)}>
-          <Form submitLabel={t("Add organization")} onSubmit={(values) => api("POST", "/organizations", values).then(openHome)}>
+          <Form submitLabel={t("Add organization")} onSubmit={(values) => api("POST", "/organizations", values).then(() => { toastAfterReload(t("Organization added")); openHome(); })}>
             <OrganizationFields />
             <p className="text-sm text-muted">{t("It starts empty, with its own clients, staff and plans. You will be switched to it.")}</p>
           </Form>
@@ -270,15 +279,20 @@ export const LanguageSelect = ({ className }: { className?: string }) => (
   </select>
 );
 
-export function OrganizationFields({ value }: { value?: { name: string; industry: string | null; phone: string | null; address: string | null; country: string; trn: string | null } }) {
+export type Organization = { name: string; nameAr: string | null; industry: string | null; phone: string | null; phone2: string | null; address: string | null; receiptNote: string | null; country: string; trn: string | null };
+
+export function OrganizationFields({ value }: { value?: Organization }) {
   return (
     <div className="grid gap-4 sm:grid-cols-2">
       <Field label={t("Name")}><Input name="name" required minLength={2} maxLength={100} defaultValue={value?.name} /></Field>
+      <Field label={t("Name in Arabic")} hint={t("Optional. Shown on receipts under the name.")}><Input name="nameAr" dir="rtl" lang="ar" maxLength={150} defaultValue={value?.nameAr ?? ""} /></Field>
       <Field label={t("Type of business")}><Input name="industry" maxLength={60} placeholder="e.g. Gym" defaultValue={value?.industry ?? ""} /></Field>
       <Field label={t("Phone")}><Input name="phone" type="tel" maxLength={30} defaultValue={value?.phone ?? ""} /></Field>
+      <Field label={t("Second phone")}><Input name="phone2" type="tel" maxLength={30} defaultValue={value?.phone2 ?? ""} /></Field>
       <Field label={t("Address")}><Input name="address" maxLength={300} defaultValue={value?.address ?? ""} /></Field>
       <Field label={t("Country and currency")}><Select name="country" defaultValue={value?.country ?? "AE"}>{Object.entries(countries).map(([key, c]) => <option key={key} value={key}>{t(c.label)}</option>)}</Select></Field>
       <Field label={t("UAE tax number (TRN)")} hint={t("Only if VAT-registered. Receipts then show the 5% VAT inside the price.")}><Input name="trn" inputMode="numeric" pattern="[0-9]{15}" title="15 digits" maxLength={15} defaultValue={value?.trn ?? ""} /></Field>
+      <Field className="sm:col-span-2" label={t("Note on receipts")} hint={t("Printed at the bottom of every receipt, for example that payments are not refundable.")}><Textarea name="receiptNote" dir="auto" rows={2} maxLength={300} defaultValue={value?.receiptNote ?? ""} /></Field>
     </div>
   );
 }
