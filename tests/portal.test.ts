@@ -27,8 +27,10 @@ function usedTexts() {
     visit(source);
   }
   for (const m of config.moduleList) [m.label, m.description].forEach((x) => texts.add(x));
-  for (const group of [config.roleLabels, config.staffRoles, config.paymentMethods, config.priorities]) Object.values(group).forEach((x) => texts.add(x));
-  config.gymJobs.forEach((j) => texts.add(j.title));
+  for (const group of [config.roleLabels, config.staffRoles, config.storeRoleLabels, config.storeRoles, config.businessKinds, config.stockKinds, config.paymentMethods, config.priorities]) Object.values(group).forEach((x) => texts.add(x));
+  [...config.gymJobs, ...config.storeJobs].forEach((j) => texts.add(j.title));
+  for (const m of config.moduleList) if ("storeDescription" in m) texts.add(m.storeDescription);
+  [...config.productTypes, ...config.storeTicketCategories].forEach((x) => texts.add(x));
   config.ticketCategories.forEach((x) => texts.add(x));
   Object.values(config.countries).forEach((c) => texts.add(c.label));
   return texts;
@@ -43,7 +45,7 @@ for (const [name, language, script] of [["Arabic", ar, /[\u0600-\u06ff]/], ["Urd
     assert.deepEqual(Object.keys(language.texts).filter((text) => !used.has(text)), [], "no longer used");
     for (const [text, translated] of Object.entries({ ...language.texts, ...language.messages })) {
       assert.equal(names(translated), names(text), text);
-      if (/[a-z]{4}/.test(text.replace(/\{\w+\}/g, "")) && text !== "Leisure CRM") assert.match(translated, script, text);
+      if (/[a-z]{4}/.test(text.replace(/\{\w+\}/g, ""))) assert.match(translated, script, text);
     }
   });
 }

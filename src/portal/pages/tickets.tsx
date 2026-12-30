@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { Lock, Plus } from "lucide-react";
-import { DESK, priorities, ticketCategories, type Priority } from "../../../shared/config";
+import { DESK, priorities, storeTicketCategories, ticketCategories, type Priority } from "../../../shared/config";
 import { api, errorText, useApi, usePolling } from "../api";
+import { isStore } from "../business";
 import { t } from "../i18n";
 import { Attachments, Composer } from "../components/messages";
 import { Avatar, Badge, Button, Card, Checkbox, cn, dateTime, Empty, Field, Form, Input, Loading, Modal, PageHeader, PriorityBadge, Segmented, Select, Textarea, toast } from "../components/ui";
@@ -27,7 +28,7 @@ export function TicketsPage({ me, openId }: { me: Me; openId?: string }) {
   const rows = (data?.tickets ?? []).filter((t) => (t.status === "RESOLVED") === (filter === "RESOLVED"));
   return (
     <>
-      <PageHeader title={t("Tickets")} subtitle={isClient ? t("Ask {companyName} a question or report a problem", { companyName: me.user.companyName }) : t("Questions from clients, and issues inside the team")} action={<Button variant="primary" onClick={() => setAdding(true)}><Plus size={16} /> {t("New ticket")}</Button>} />
+      <PageHeader title={t("Tickets")} subtitle={isClient ? t("Ask {companyName} a question or report a problem", { companyName: me.user.companyName }) : isStore() ? t("Questions and problems inside the team") : t("Questions from clients, and issues inside the team")} action={<Button variant="primary" onClick={() => setAdding(true)}><Plus size={16} /> {t("New ticket")}</Button>} />
       <div className="mb-4"><Segmented label={t("Show")} options={[["ACTIVE", t("Open")], ["RESOLVED", t("Resolved")]]} value={filter} onChange={setFilter} /></div>
       <Card>
         {!data ? <Loading error={error} /> : !rows.length ? <Empty>{filter === "ACTIVE" ? t("No open tickets.") : t("No resolved tickets.")}</Empty> : (
@@ -57,9 +58,9 @@ function NewTicket({ me, team, onClose, onCreated }: { me: Me; team: TeamMember[
       <Form done={t("Ticket sent")} submitLabel={t("Send")} footer={<Button onClick={onClose}>{t("Cancel")}</Button>} onSubmit={async (v) => onCreated((await api<{ id: string }>("POST", "/tickets", v)).id)}>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label={t("Subject")} className="sm:col-span-2"><Input name="subject" required minLength={2} maxLength={150} /></Field>
-          <Field label={t("About")}><Select name="category">{ticketCategories.map((c) => <option key={c} value={c}>{t(c)}</option>)}</Select></Field>
+          <Field label={t("About")}><Select name="category">{(isStore() ? storeTicketCategories : ticketCategories).map((c) => <option key={c} value={c}>{t(c)}</option>)}</Select></Field>
           {me.user.role !== "CLIENT" && <Field label={t("Priority")}><Select name="priority" defaultValue="MEDIUM">{Object.entries(priorities).map(([k, label]) => <option key={k} value={k}>{t(label)}</option>)}</Select></Field>}
-          {isDesk && <ClientField />}
+          {isDesk && !isStore() && <ClientField />}
           {isDesk && <Field label={t("Assigned to")}><Select name="assigneeId"><option value="">{t("Nobody yet")}</option>{team.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select></Field>}
         </div>
         <Field label={t("Message")} hint={t("You can add files once the ticket is open.")}><Textarea name="body" rows={5} required maxLength={4000} /></Field>
@@ -85,7 +86,7 @@ function TicketModal({ me, ticket, team, onChanged, onClose }: { me: Me; ticket:
     api("PUT", `/tickets/${ticket.id}`, { status: ticket.status, ...(isDesk ? { priority: ticket.priority, assigneeId: ticket.assignee?.id ?? "" } : {}), ...change }).then(() => { toast(t("Ticket updated")); onChanged(); }, (e) => toast(errorText(e), true));
   return (
     <Modal wide title={`#${ticket.number} ${ticket.subject}`} onClose={onClose}>
-      <div className="mb-4 flex flex-wrap items-center gap-2 text-sm"><Badge tone={statuses[ticket.status][1]}>{statuses[ticket.status][0]}</Badge><Badge>{ticket.category}</Badge>{!isClient && (ticket.client ? isDesk ? <Link href={`/clients/${ticket.client.id}`} className="font-semibold text-brand hover:underline">{ticket.client.name}</Link> : <span className="font-semibold">{ticket.client.name}</span> : <span className="text-muted">{t("Internal, opened by {openedByName}", { openedByName: ticket.openedByName })}</span>)}</div>
+      <div className="mb-4 flex flex-wrap items-center gap-2 text-sm"><Badge tone={statuses[ticket.status][1]}>{statuses[ticket.status][0]}</Badge><Badge>{t(ticket.category)}</Badge>{!isClient && (ticket.client ? isDesk ? <Link href={`/clients/${ticket.client.id}`} className="font-semibold text-brand hover:underline">{ticket.client.name}</Link> : <span className="font-semibold">{ticket.client.name}</span> : <span className="text-muted">{t("Internal, opened by {openedByName}", { openedByName: ticket.openedByName })}</span>)}</div>
       {!isClient && (
         <div className="glass-inset mb-5 grid gap-3 rounded-3xl p-4 sm:grid-cols-3">
           <Field label={t("Status")}><Select value={ticket.status} onChange={(e) => update({ status: e.target.value })}>{Object.entries(statuses).map(([k, [label]]) => <option key={k} value={k}>{label}</option>)}</Select></Field>

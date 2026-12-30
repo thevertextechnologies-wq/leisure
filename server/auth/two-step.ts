@@ -2,6 +2,7 @@
  * Two-step sign-in with an authenticator app (RFC 6238: 6 digits, 30 seconds, SHA-1).
  * The secret is stored encrypted, recovery codes only as hashes, and a code works once.
  */
+import { appName } from "../../shared/config.js";
 import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { db } from "../db.js";
@@ -93,8 +94,8 @@ export async function startTwoStep(session: Session, { password }: z.infer<typeo
   if (user.totpEnabledAt) throw new ApiError(409, "Two-step sign-in is already on");
   const secret = newSecret();
   await db.user.update({ where: { id: user.id }, data: { totpSecret: encrypt(secret), totpLastStep: 0 } });
-  const label = encodeURIComponent(`Leisure CRM:${user.email}`);
-  return { secret, uri: `otpauth://totp/${label}?secret=${secret}&issuer=${encodeURIComponent("Leisure CRM")}` };
+  const label = encodeURIComponent(`${appName}:${user.email}`);
+  return { secret, uri: `otpauth://totp/${label}?secret=${secret}&issuer=${encodeURIComponent(appName)}` };
 }
 
 export async function confirmTwoStep(session: Session, { code }: z.infer<typeof codeInput>) {

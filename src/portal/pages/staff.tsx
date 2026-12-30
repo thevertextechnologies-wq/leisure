@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { Plus, UserCog } from "lucide-react";
-import { gymJobs, roleLabels, roleRank, staffRoles, type Role } from "../../../shared/config";
+import { roleRank, type Role, type staffRoles } from "../../../shared/config";
 import { api, useApi } from "../api";
+import { isStore, jobsHere, roleName, rolesHere } from "../business";
 import { t } from "../i18n";
 import { LocationField } from "../components/locations";
 import { DateInput } from "../components/calendar";
@@ -31,22 +32,22 @@ function Documents({ staff, now }: { staff: Staff; now: string }) {
 }
 
 const roleTones: Partial<Record<Role, "red" | "blue" | "green" | "gold">> = { OWNER: "red", MANAGER: "red", RECEPTIONIST: "blue", ACCOUNTANT: "green", TRAINER: "gold" };
-export const RoleBadge = ({ role }: { role: Role }) => <Badge tone={roleTones[role] ?? "grey"}>{t(roleLabels[role])}</Badge>;
+export const RoleBadge = ({ role }: { role: Role }) => <Badge tone={roleTones[role] ?? "grey"}>{roleName(role)}</Badge>;
 
 /** Known jobs are saved in English and shown in the language of the person looking. */
-const jobName = (title: string) => (gymJobs.some((j) => j.title === title) ? t(title) : title);
-const jobTitle = (name: string) => gymJobs.find((j) => t(j.title) === name.trim())?.title ?? name;
+const jobName = (title: string) => (jobsHere().some((j) => j.title === title) ? t(title) : title);
+const jobTitle = (name: string) => jobsHere().find((j) => t(j.title) === name.trim())?.title ?? name;
 
 /** What each role reaches and how many people have it. Choosing one filters the list. */
 function RolesCard({ staff, role, onChange }: { staff: Staff[]; role: string; onChange: (role: string) => void }) {
   return (
     <Card title={t("Roles")} icon={<UserCog size={16} />} tone="dark" className="mb-5">
-      <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-        {(Object.keys(staffRoles) as (keyof typeof staffRoles)[]).map((key) => (
+      <ul className={cn("grid gap-2 sm:grid-cols-2", !isStore() && "xl:grid-cols-3")}>
+        {(Object.keys(rolesHere()) as (keyof typeof staffRoles)[]).map((key) => (
           <li key={key}>
             <button type="button" aria-pressed={role === key} onClick={() => onChange(role === key ? "" : key)} className={cn("glass-inset h-full w-full rounded-2xl p-3 text-start text-sm transition hover:border-gold", role === key && "border-gold bg-gold-soft")}>
               <span className="flex items-center justify-between gap-2"><RoleBadge role={key} /><b className="tabular-nums">{staff.filter((s) => s.isActive && s.role === key).length}</b></span>
-              <span className="mt-1.5 block text-muted">{t(staffRoles[key])}</span>
+              <span className="mt-1.5 block text-muted">{t(rolesHere()[key]!)}</span>
             </button>
           </li>
         ))}
@@ -110,7 +111,7 @@ function StaffModal({ me, staff, onClose, onSaved }: { me: Me; staff: Staff | nu
       }}>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label={t("Full name")}><Input name="name" required minLength={2} maxLength={120} defaultValue={staff?.name} /></Field>
-          <Field label={t("Job title")}><Input name="jobTitle" list="gym-jobs" maxLength={80} defaultValue={staff?.jobTitle ? jobName(staff.jobTitle) : ""} /><datalist id="gym-jobs">{gymJobs.map((j) => <option key={j.title} value={t(j.title)} />)}</datalist></Field>
+          <Field label={t("Job title")}><Input name="jobTitle" list="gym-jobs" maxLength={80} defaultValue={staff?.jobTitle ? jobName(staff.jobTitle) : ""} /><datalist id="gym-jobs">{jobsHere().map((j) => <option key={j.title} value={t(j.title)} />)}</datalist></Field>
           <Field label={t("Phone")}><Input name="phone" type="tel" maxLength={30} defaultValue={staff?.phone ?? ""} /></Field>
           <Field label={staff?.role ? t("Email (used to sign in)") : t("Email")}><Input name="email" type="email" required={!!staff?.role} defaultValue={staff?.email ?? ""} /></Field>
           {isOwner && <Field label={t("Monthly salary ({currency})", { currency: me.user.currency })}><Input name="monthlySalary" type="number" min={0} step={1} defaultValue={staff?.monthlySalary ?? ""} /></Field>}
@@ -118,10 +119,10 @@ function StaffModal({ me, staff, onClose, onSaved }: { me: Me; staff: Staff | nu
           <Field label={t("Shift starts")} hint={t("Clocking in more than 10 minutes later is marked as late.")}><Input name="shiftStart" type="time" defaultValue={staff?.shiftStart ?? ""} /></Field>
           <Field label={t("Shift ends")}><Input name="shiftEnd" type="time" defaultValue={staff?.shiftEnd ?? ""} /></Field>
           <Field label={t("Joined on")}><DateInput name="joinedOn" defaultValue={staff?.joinedOn ?? ""} /></Field>
-          {documents.map(([key, label]) => <Field key={key} label={t("{label} expires on", { label })}><DateInput name={key} defaultValue={staff?.[key] ?? ""} /></Field>)}
+          {documents.filter(([key]) => !isStore() || key !== "certificateExpiry").map(([key, label]) => <Field key={key} label={t("{label} expires on", { label })}><DateInput name={key} defaultValue={staff?.[key] ?? ""} /></Field>)}
           <Field label={t("Notes")} className="sm:col-span-2"><Textarea name="notes" maxLength={2000} defaultValue={staff?.notes ?? ""} /></Field>
         </div>
-        <Checkbox name="isTrainer" label={t("Trainer: can be chosen for classes")} defaultChecked={staff?.isTrainer} />
+        {!isStore() && <Checkbox name="isTrainer" label={t("Trainer: can be chosen for classes")} defaultChecked={staff?.isTrainer} />}
         {staff && <Checkbox name="isActive" label={t("Works here")} defaultChecked={staff.isActive} />}
       </Form>
     </Modal>
@@ -130,8 +131,8 @@ function StaffModal({ me, staff, onClose, onSaved }: { me: Me; staff: Staff | nu
 
 function StaffLoginModal({ me, staff, onClose, onSaved }: { me: Me; staff: Staff; onClose: () => void; onSaved: (credentials: Credentials | null) => void }) {
   const [reset, setReset] = useState(!staff.role);
-  const roles = Object.entries(staffRoles).filter(([key]) => roleRank[key as Role] < roleRank[me.user.role]);
-  const fitting = gymJobs.find((j) => j.title === staff.jobTitle)?.role ?? (staff.isTrainer ? "TRAINER" : "STAFF");
+  const roles = Object.entries(rolesHere()).filter(([key]) => roleRank[key as Role] < roleRank[me.user.role]);
+  const fitting = jobsHere().find((j) => j.title === staff.jobTitle)?.role ?? (staff.isTrainer ? "TRAINER" : "STAFF");
   // The role that fits the job, as far as this person may give it.
   const [role, setRole] = useState<string>(staff.role ?? (roles.some(([key]) => key === fitting) ? fitting : "STAFF"));
   if (!staff.email) return <Modal title={t("Create login")} onClose={onClose}><p className="text-sm">{t("{name} needs an email address to sign in. Add it under Edit first.", { name: staff.name })}</p><div className="mt-5 flex justify-end"><Button variant="primary" onClick={onClose}>{t("Done")}</Button></div></Modal>;
@@ -142,7 +143,7 @@ function StaffLoginModal({ me, staff, onClose, onSaved }: { me: Me; staff: Staff
         onSaved(login === "role" ? null : { email: staff.email!, password: v.password, result: login });
       }}>
         <p className="text-sm text-muted">{t("{name} signs in as {email}.", { name: staff.name, email: staff.email! })}</p>
-        <Field label={t("Role")} hint={t(staffRoles[role as keyof typeof staffRoles])}><Select value={role} onChange={(e) => setRole(e.target.value)}>{roles.map(([key]) => <option key={key} value={key}>{t(roleLabels[key as Role])}</option>)}</Select></Field>
+        <Field label={t("Role")} hint={t(rolesHere()[role as keyof typeof staffRoles] ?? "")}><Select value={role} onChange={(e) => setRole(e.target.value)}>{roles.map(([key]) => <option key={key} value={key}>{roleName(key as Role)}</option>)}</Select></Field>
         {staff.role && <Checkbox label={t("Set a new password and sign them out everywhere")} checked={reset} onChange={(e) => setReset(e.target.checked)} />}
         {reset && <NewPassword />}
       </Form>

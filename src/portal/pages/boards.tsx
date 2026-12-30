@@ -2,6 +2,7 @@ import { useEffect, useState, type DragEvent } from "react";
 import { ArrowLeft, CheckSquare, KanbanSquare, Lock, MessageSquare, Paperclip, Plus, Trash2 } from "lucide-react";
 import { MANAGERS, priorities, type Priority } from "../../../shared/config";
 import { api, errorText, useApi, usePolling } from "../api";
+import { isStore } from "../business";
 import { t } from "../i18n";
 import { Attachments, Composer } from "../components/messages";
 import { FILE_TYPES, FileButton, prepareUpload } from "../components/uploads";
@@ -27,7 +28,7 @@ export function BoardsPage({ me }: { me: Me }) {
   return (
     <>
       <PageHeader title={t("Task boards")} subtitle={t("Plan the team's work and move cards as it gets done")} action={canManage && <Button variant="primary" onClick={() => setAdding(true)}><Plus size={16} /> {t("New board")}</Button>} />
-      {!data ? <PageLoading error={error} /> : !data.length ? <Card><Empty>{canManage ? t("No boards yet. Create one, such as “Gym floor” or “Marketing”.") : t("No boards yet. Your manager can create one.")}</Empty></Card> : (
+      {!data ? <PageLoading error={error} /> : !data.length ? <Card><Empty>{canManage ? isStore() ? t("No boards yet. Create one, such as “Orders” or “Marketing”.") : t("No boards yet. Create one, such as “Gym floor” or “Marketing”.") : t("No boards yet. Your manager can create one.")}</Empty></Card> : (
         <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {data.map((b, i) => (
             <li key={b.id} className="animate-reveal" style={{ animationDelay: `${Math.min(i * 20, 150)}ms` }}>

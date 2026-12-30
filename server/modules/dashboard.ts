@@ -9,6 +9,7 @@ import { listClasses } from "./classes.js";
 import { getClientStats } from "./clients.js";
 import { addDays, dayIn, toDate, todayIn, zonedTime } from "./dates.js";
 import { listPayments } from "./payments.js";
+import { getStore } from "./products.js";
 import { getGrowth } from "./reports.js";
 import { listTraining } from "./training.js";
 
@@ -66,11 +67,12 @@ export async function getDashboard(session: Session) {
   const { companyId, modules, role } = session;
   const today = todayIn(session.timezone);
   const isDesk = DESK.includes(role);
+  const withClients = modules.includes("clients");
   const isManager = MANAGERS.includes(role);
 
   const week = when(COACHES.includes(role) && modules.includes("training"), () => listTraining(session, today));
-  const [clients, visits, income, money, classes, training, cards, waiting, urgent, documents, onDuty, unread, locations] = await Promise.all([
-    when(isDesk, () => getClientStats(session)),
+  const [clients, visits, income, money, classes, training, cards, waiting, urgent, documents, onDuty, unread, locations, store] = await Promise.all([
+    when(isDesk && withClients, () => getClientStats(session)),
     when(isDesk && modules.includes("checkins"), () => getVisits(session, today)),
     when(REPORTS.includes(role) && modules.includes("payments"), () => getIncome(session, today)),
     when(MONEY.includes(role) && modules.includes("payments"), async () => { const { owing, totals } = await listPayments(session); return { owing: owing.length, received: totals.received, due: totals.due }; }),
@@ -89,6 +91,7 @@ export async function getDashboard(session: Session) {
     ),
     when(modules.includes("chat"), () => unreadMessages(session)),
     when(role === "OWNER" && (modules.includes("attendance") || modules.includes("checkins")), () => db.location.count({ where: { companyId } })),
+    when(modules.includes("products"), () => getStore(session)),
   ]);
 
   const plan = await week;
@@ -114,10 +117,12 @@ export async function getDashboard(session: Session) {
   alert(cards?.filter((c) => c.overdue).length, "high", (n) => `${plural(n, "task")} of yours overdue`, "Finish or move the due date", "/boards");
   alert(documents, "high", (n) => `Documents of ${plural(n, "staff member")} expire`, "Within 30 days, or already expired", "/staff");
   alert(money?.owing, "medium", (n) => `${plural(n, "client")} still to pay`, "Open payments to see the amounts", "/payments");
+  alert(store?.out, "medium", (n) => `${plural(n, "product")} out of stock`, "Order more, or hide them", "/products");
+  alert(store?.low, "medium", (n) => `${plural(n, "product")} running low`, "Only a few pieces left", "/products");
   alert(clients?.counts.expiring, "medium", (n) => `${plural(n, "membership")} ending within 7 days`, "Call them to renew", "/clients");
   alert(unread, "info", (n) => plural(n, "unread message"), "From your team", "/chat");
 
-  return { clients, visits, income, money, classes, training, cards, onDuty, alerts, myClients, sessionDays, trainers };
+  return { clients, visits, income, money, classes, training, cards, onDuty, alerts, myClients, sessionDays, trainers, store };
 }
 
 /** The dashboard with the numbers that only the graphs of the Command Centre need. */
@@ -126,7 +131,7 @@ export async function getCommandCentre(session: Session) {
   const withMoney = modules.includes("payments");
   const [dashboard, growth, tasks, tickets, staff] = await Promise.all([
     getDashboard(session),
-    when(REPORTS.includes(role), async () => {
+    when(REPORTS.includes(role) && modules.includes("clients"), async () => {
       const { months, methods } = await getGrowth(session);
       return { months: months.map(({ month, amount, joined, renewed }) => ({ month, amount: withMoney ? amount : 0, joined, renewed })), methods: withMoney ? methods : null };
     }),

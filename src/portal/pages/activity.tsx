@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { Bot, Building2, CalendarDays, Clock, CreditCard, Dumbbell, History, IdCard, KanbanSquare, LogIn, MapPin, Megaphone, ScanLine, ShieldAlert, Tag, UserCog, UserRound, Users, Wallet, type LucideIcon } from "lucide-react";
+import { Bot, Building2, CalendarDays, Clock, CreditCard, Dumbbell, History, IdCard, KanbanSquare, LogIn, MapPin, Megaphone, Package, ScanLine, ShieldAlert, Tag, UserCog, UserRound, Users, Wallet, type LucideIcon } from "lucide-react";
 import { api, errorText, useApi } from "../api";
+import { isStore } from "../business";
 import { t, tServer } from "../i18n";
 import { Avatar, Button, Card, clock, cn, day, Empty, IconBox, Loading, PageHeader, toast, today, weekday, shiftDay, type Tone } from "../components/ui";
 import type { Me } from "../types";
@@ -14,6 +15,8 @@ const names: Record<string, string> = {
   "payment.create": t("Recorded a payment"), "payment.void": t("Cancelled a payment"), "credit.add": t("Changed a client's credit"), "staff.save": t("Saved a staff member"), "staff.delete": t("Deleted a staff member"), "staff.login.create": t("Created a staff login"), "staff.login.update": t("Changed a staff login"),
   "attendance.correct": t("Corrected attendance"), "attendance.delete": t("Deleted attendance"), "organization.modules": t("Changed modules"), "organization.create": t("Added an organization"), "organization.update": t("Changed the organization"), "announcement.save": t("Saved an announcement"), "announcement.delete": t("Deleted an announcement"),
   "class.create": t("Added classes"), "class.cancel": t("Cancelled a class"), "board.delete": t("Deleted a board"), "card.delete": t("Deleted a card"), "location.save": t("Saved a location"), "location.delete": t("Deleted a location"), "plan.create": t("Added a plan"), "plan.update": t("Changed a plan"), "plan.delete": t("Deleted a plan"),
+  "product.create": t("Added a product"), "product.update": t("Changed a product"), "product.delete": t("Deleted a product"), "product.photo.set": t("Added a product picture"), "product.photo.remove": t("Removed a product picture"),
+  "stock.sold": t("Recorded a sale"), "stock.received": t("Received stock"), "stock.returned": t("Took back a sale"), "stock.damaged": t("Took damaged pieces out"), "stock.counted": t("Corrected the stock"),
   "assistant.create_task": t("Approved an AI task"), "assistant.reply_to_ticket": t("Approved an AI ticket reply"), "assistant.post_announcement": t("Approved an AI announcement"), "assistant.schedule_training": t("Approved an AI training session"), "assistant.message_team": t("Approved an AI team message"),
 };
 /** "class.cancel" → "Class cancel", for actions without a sentence of their own. */
@@ -21,22 +24,25 @@ const describe = (action: string) => names[action] ?? action.replace(/[._]/g, " 
 
 
 const icons: [string, LucideIcon][] = [
-  ["auth.login.failed", ShieldAlert], ["auth.login", LogIn], ["auth", UserRound], ["client.membership", IdCard], ["client", UserRound], ["checkin", ScanLine], ["payment", CreditCard], ["credit", Wallet], ["plan", Tag], ["staff", UserCog], ["attendance", Clock],
+  ["auth.login.failed", ShieldAlert], ["auth.login", LogIn], ["auth", UserRound], ["client.membership", IdCard], ["client", UserRound], ["checkin", ScanLine], ["payment", CreditCard], ["credit", Wallet], ["plan", Tag], ["product", Package], ["stock", Package], ["staff", UserCog], ["attendance", Clock],
   ["class", CalendarDays], ["board", KanbanSquare], ["card", KanbanSquare], ["announcement", Megaphone], ["location", MapPin], ["organization", Building2], ["assistant", Bot], ["training", Dumbbell],
 ];
 const iconOf = (action: string) => icons.find(([start]) => action.startsWith(start))?.[1] ?? History;
 /** The colour says what happened: green is new, red is gone or refused, gold is a change, black is a sign-in. */
 const toneOf = (action: string): Tone =>
-  /failed|delete|void|cancel|remove|inactive|\.off$/.test(action) ? "red" : action === "auth.login" ? "grey" : /create|add|active|\.on$|^assistant/.test(action) ? "green" : "gold";
+  /failed|delete|void|cancel|remove|inactive|damaged|\.off$/.test(action) ? "red" : action === "auth.login" ? "grey" : /create|add|active|sold|received|\.on$|^assistant/.test(action) ? "green" : "gold";
 
 const groups: { key: string; label: string; icon: LucideIcon; test: RegExp }[] = [
   { key: "all", label: t("Everything"), icon: History, test: /./ },
   { key: "clients", label: t("Clients"), icon: Users, test: /^(client|checkin)/ },
+  { key: "products", label: t("Products"), icon: Package, test: /^product/ },
+  { key: "sales", label: t("Sales and stock"), icon: Wallet, test: /^stock/ },
   { key: "money", label: t("Money"), icon: Wallet, test: /^(payment|credit|plan)/ },
   { key: "team", label: t("Team"), icon: UserCog, test: /^(staff|attendance|class|board|card|announcement|assistant)/ },
   { key: "sign", label: t("Sign-ins"), icon: LogIn, test: /^auth/ },
   { key: "settings", label: t("Settings"), icon: Building2, test: /^(organization|location)/ },
 ];
+const groupsHere = () => groups.filter((g) => !(isStore() ? ["clients", "money"] : ["products", "sales"]).includes(g.key));
 const detailOf = (a: Entry) => a.detail && (a.action.startsWith("auth.login") ? tServer(a.detail) : a.detail.replace(/\b\d{4}-\d\d-\d\d\b/g, (date) => day(date)));
 
 type Line = Entry & { times: number };
@@ -73,7 +79,7 @@ export function ActivityPage({ me }: { me: Me }) {
       {!data ? <Loading error={error} /> : !rows.length ? <Card><Empty>{t("Nothing recorded yet.")}</Empty></Card> : (
         <>
           <div role="group" aria-label={t("Activity log")} className="glass mb-5 grid grid-cols-2 gap-1.5 rounded-3xl p-2 sm:grid-cols-3 lg:grid-cols-6">
-            {groups.map(({ key, label, icon: Icon, test }) => (
+            {groupsHere().map(({ key, label, icon: Icon, test }) => (
               <button key={key} type="button" aria-pressed={key === group} onClick={() => setGroup(key)} className={cn("flex min-h-12 min-w-0 items-center gap-2.5 rounded-2xl p-2 text-start text-sm transition", key === group ? "bg-navy text-silk shadow-md" : "hover:bg-gold-soft")}>
                 <IconBox filled={key === group} tone={key === group ? "gold" : "grey"} className="size-8"><Icon size={16} /></IconBox>
                 <span className="min-w-0 flex-1 truncate font-semibold">{label}</span>

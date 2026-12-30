@@ -38,6 +38,20 @@ export async function setClientPhoto(session: Session, id: string, bytes: Bytes 
   await removeImage(client.photoPublicId);
 }
 
+export async function setProductPhoto(session: Session, id: string, bytes: Bytes | null) {
+  const product = await db.product.findFirst({ where: { id, companyId: session.companyId } });
+  if (!product) throw new ApiError(404, "Product not found");
+  const photo = bytes && (await uploadImage(`${session.companyId}/products`, bytes));
+  await saveOr(
+    db.$transaction([
+      db.product.update({ where: { id }, data: { photoUrl: photo?.url ?? null, photoPublicId: photo?.publicId ?? null } }),
+      audit(db, session, photo ? "product.photo.set" : "product.photo.remove", id, product.name),
+    ]),
+    () => removeImage(photo?.publicId ?? null),
+  );
+  await removeImage(product.photoPublicId);
+}
+
 /** Everyone may change their own picture. A client's picture is the one on their profile. */
 export async function setOwnPhoto(session: Session, bytes: Bytes | null) {
   if (session.role === "CLIENT") return setClientPhoto(session, await ownClientId(session), bytes);

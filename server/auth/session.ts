@@ -1,6 +1,6 @@
 import { SignJWT, jwtVerify } from "jose";
 import { db } from "../db.js";
-import { enabledModules, type ModuleKey } from "../../shared/config.js";
+import { enabledModules, type BusinessKind, type ModuleKey } from "../../shared/config.js";
 import type { Role } from "../generated/prisma/enums.js";
 
 const COOKIE = "leisure_session";
@@ -17,6 +17,7 @@ export type Session = {
   membershipId: string;
   companyId: string;
   companyName: string;
+  kind: BusinessKind;
   logoUrl: string | null;
   currency: string;
   timezone: string;
@@ -85,10 +86,11 @@ export async function getSession(req: Request): Promise<Session | null> {
     membershipId: membership.id,
     companyId: membership.companyId,
     companyName: membership.company.name,
+    kind: membership.company.kind,
     logoUrl: membership.company.logoUrl,
     currency: membership.company.currency,
     timezone: membership.company.timezone,
-    modules: enabledModules(membership.company.disabledModules),
+    modules: enabledModules(membership.company.disabledModules, membership.company.kind),
     role: membership.role,
   };
 }

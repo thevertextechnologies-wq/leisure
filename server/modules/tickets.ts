@@ -1,6 +1,6 @@
 /** Tickets: questions and complaints from clients, and internal ones between staff. */
 import { z } from "zod";
-import { DESK, ticketCategories } from "../../shared/config.js";
+import { DESK, storeTicketCategories, ticketCategories } from "../../shared/config.js";
 import type { Session } from "../auth/session.js";
 import { db } from "../db.js";
 import { ApiError } from "../errors.js";
@@ -9,19 +9,20 @@ import { assertTeam, listTeam } from "./team.js";
 
 const body = z.string().trim().min(1, "Write a message").max(4000);
 const priority = z.enum(["LOW", "MEDIUM", "HIGH", "URGENT"]);
+const category = z.enum([...new Set([...ticketCategories, ...storeTicketCategories])]);
 const status = z.enum(["OPEN", "IN_PROGRESS", "RESOLVED"]);
 const optionalId = z.string().max(100).transform((v) => v || null).nullish();
 
 export const ticketInput = z.object({
   subject: z.string().trim().min(2, "Enter a subject").max(150),
   body,
-  category: z.enum(ticketCategories).default("General"),
+  category: category.default("General"),
   priority: priority.default("MEDIUM"),
   clientId: optionalId,
   assigneeId: optionalId,
 });
 export const ticketMessageInput = z.object({ body, internal: z.boolean().default(false) });
-export const ticketUpdateInput = z.object({ status, priority: priority.optional(), category: z.enum(ticketCategories).optional(), assigneeId: optionalId });
+export const ticketUpdateInput = z.object({ status, priority: priority.optional(), category: category.optional(), assigneeId: optionalId });
 
 const isDesk = (session: Session) => DESK.includes(session.role);
 

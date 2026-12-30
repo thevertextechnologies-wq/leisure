@@ -28,8 +28,15 @@ enum ClientStatus {
   INACTIVE
 }
 
+/// What an organization does. It decides which parts of the portal it has.
+enum BusinessKind {
+  GYM
+  STORE
+}
+
 model Company {
-  id              String   @id @default(cuid())
+  id              String       @id @default(cuid())
+  kind            BusinessKind @default(GYM)
   name            String
   industry        String?
   /// The name in Arabic, as on the trade licence. Shown on receipts.
@@ -39,18 +46,18 @@ model Company {
   address         String?
   /// Printed at the bottom of every receipt.
   receiptNote     String?
-  currency        String   @default("AED")
-  timezone        String   @default("Asia/Dubai")
-  country         String   @default("AE")
+  currency        String       @default("AED")
+  timezone        String       @default("Asia/Dubai")
+  country         String       @default("AE")
   /// UAE tax registration number. When set, receipts show the VAT inside the price.
   trn             String?
-  disabledModules String[] @default([])
+  disabledModules String[]     @default([])
   /// Last receipt number given out.
-  receiptCounter  Int      @default(0)
-  ticketCounter   Int      @default(0)
+  receiptCounter  Int          @default(0)
+  ticketCounter   Int          @default(0)
   logoUrl         String?
   logoPublicId    String?
-  createdAt       DateTime @default(now())
+  createdAt       DateTime     @default(now())
 
   memberships   OrganizationMember[]
   clients       Client[]
@@ -73,6 +80,8 @@ model Company {
   locations     Location[]
   attendance    Attendance[]
   auditLogs     AuditLog[]
+  products      Product[]
+  stock         StockMovement[]
   credits       CreditEntry[]
   notices       Notice[]
 }
@@ -526,6 +535,65 @@ model TrainingSession {
   @@index([companyId, startsAt])
   @@index([trainerId, startsAt])
   @@index([clientId, startsAt])
+}
+
+/// Something a store sells. Every size and colour with its own SKU is its own product.
+model Product {
+  id            String   @id @default(cuid())
+  companyId     String
+  company       Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name          String
+  type          String
+  /// Saved in capitals, so that "ab-1" and "AB-1" are the same.
+  sku           String
+  size          String?
+  color         String?
+  /// Per piece, in minor units.
+  price         Int
+  /// Pieces in stock. Only changed together with a StockMovement.
+  quantity      Int      @default(0)
+  /// "Running low" at this many pieces or fewer.
+  lowAt         Int      @default(3)
+  notes         String?
+  photoUrl      String?
+  photoPublicId String?
+  /// Hidden products are no longer for sale; their sales stay.
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+
+  movements StockMovement[]
+
+  @@unique([companyId, sku])
+  @@unique([id, companyId])
+}
+
+enum StockKind {
+  RECEIVED
+  SOLD
+  RETURNED
+  DAMAGED
+  COUNTED
+}
+
+/// Every change of a product's quantity, with who did it.
+model StockMovement {
+  id        String         @id @default(cuid())
+  companyId String
+  company   Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  productId String
+  product   Product        @relation(fields: [productId, companyId], references: [id, companyId], onDelete: Cascade)
+  kind      StockKind
+  /// Pieces added; negative when they left.
+  change    Int
+  /// Money received in minor units: positive for a sale, negative for a refund, 0 for the rest.
+  amount    Int            @default(0)
+  method    PaymentMethod?
+  note      String?
+  byName    String
+  createdAt DateTime       @default(now())
+
+  @@index([companyId, createdAt])
+  @@index([productId, createdAt])
 }
 
 enum Priority {

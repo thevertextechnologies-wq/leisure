@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Activity, BarChart3, Building2, CalendarDays, ChevronDown, Clock, Compass, CreditCard, Dumbbell, IdCard, KanbanSquare, LayoutDashboard, Languages, LogOut, MapPin, Megaphone, Menu, MessagesSquare, Plus, ScanLine, Settings, Sparkles, Tags, TicketCheck, UserCog, Users, Pencil } from "lucide-react";
-import { COACHES, countries, DESK, MANAGERS, MONEY, REPORTS, roleLabels, TEAM, type ModuleKey, type Role } from "../../../shared/config";
+import { Activity, BarChart3, Building2, CalendarDays, ChevronDown, Clock, Compass, CreditCard, Dumbbell, IdCard, KanbanSquare, LayoutDashboard, Languages, LogOut, MapPin, Megaphone, Menu, MessagesSquare, Plus, ScanLine, Settings, Sparkles, Tags, TicketCheck, UserCog, Users, Pencil, Package } from "lucide-react";
+import { businessKinds, COACHES, countries, DESK, MANAGERS, MONEY, REPORTS, TEAM, type BusinessKind, type ModuleKey, type Role } from "../../../shared/config";
 import { api, errorText, prefetch, useApi, usePolling } from "../api";
+import { isStore, roleName } from "../business";
 import { currentPosition } from "../geo";
 import { language, type Language, languages, setLanguage, t } from "../i18n";
 import { Link, usePath } from "../router";
@@ -9,7 +10,7 @@ import type { Me } from "../types";
 import { Assistant } from "./assistant";
 import { NoticeBell } from "./bell";
 import { Tour, tourSeen } from "./tour";
-import { Avatar, Button, cn, Field, Form, Input, Modal, Select, thumbnail, toast, Toasts, Textarea, toastAfterReload } from "./ui";
+import { Avatar, Brand, Button, cn, Field, Form, Input, Modal, Select, thumbnail, toast, Toasts, Textarea, toastAfterReload } from "./ui";
 
 type NavItem = { href: string; label: string; icon: typeof Users; roles: Role[]; module?: ModuleKey };
 const CLIENT: Role[] = ["CLIENT"];
@@ -19,12 +20,15 @@ const navigation: { title: string; items: NavItem[] }[] = [
     { href: "/dashboard", label: t("Command Centre"), icon: LayoutDashboard, roles: TEAM },
     { href: "/membership", label: t("My profile"), icon: IdCard, roles: CLIENT },
   ] },
+  { title: t("Store"), items: [
+    { href: "/products", label: t("Products"), icon: Package, roles: TEAM, module: "products" },
+  ] },
   { title: t("Clients"), items: [
-    { href: "/clients", label: t("Clients"), icon: Users, roles: DESK },
+    { href: "/clients", label: t("Clients"), icon: Users, roles: DESK, module: "clients" },
     { href: "/checkins", label: t("Check-ins"), icon: ScanLine, roles: DESK, module: "checkins" },
     { href: "/training", label: t("Training"), icon: Dumbbell, roles: COACHES, module: "training" },
     { href: "/classes", label: t("Classes"), icon: CalendarDays, roles: [...COACHES, "CLIENT"], module: "classes" },
-    { href: "/plans", label: t("Subscriptions"), icon: Tags, roles: DESK },
+    { href: "/plans", label: t("Subscriptions"), icon: Tags, roles: DESK, module: "clients" },
     { href: "/payments", label: t("Payments"), icon: CreditCard, roles: MONEY, module: "payments" },
   ] },
   { title: t("Team"), items: [
@@ -49,7 +53,7 @@ export const canOpen = (me: Me, path: string) => {
 
 /** What a screen loads first, so its menu item can start loading it early. */
 const firstRequests: Record<string, string> = {
-  "/": "/dashboard", "/dashboard": "/dashboard", "/membership": "/my/membership", "/clients": "/clients", "/checkins": "/clients", "/plans": "/plans", "/payments": "/payments", "/boards": "/boards",
+  "/": "/dashboard", "/dashboard": "/dashboard", "/membership": "/my/membership", "/clients": "/clients", "/checkins": "/clients", "/plans": "/plans", "/products": "/products", "/payments": "/payments", "/boards": "/boards",
   "/chat": "/chat", "/tickets": "/tickets", "/announcements": "/announcements", "/attendance": "/my/attendance", "/staff": "/staff", "/reports": "/reports",
 };
 export const screenData = (path: string): string | undefined => firstRequests[path];
@@ -84,10 +88,10 @@ export function Shell({ me, children }: { me: Me; children: ReactNode }) {
       {menu && <div className="fixed inset-0 z-30 bg-navy-deep/50 lg:hidden" onClick={() => setMenu(false)} />}
 
       <aside data-tour="menu" className={cn("dark-panel fixed inset-y-3 start-3 z-40 flex w-[248px] flex-col rounded-3xl p-4 shadow-[0_24px_60px_-20px_rgb(15_19_26/0.7)] ring-1 ring-white/10 transition-transform duration-300 lg:visible", !menu && "invisible max-lg:-translate-x-[110%] max-lg:rtl:translate-x-[110%]")}>
-        <div className="flex items-center gap-2.5 px-1 pb-4 text-lg font-bold"><img src="/favicon.svg" alt="" className="size-9" /> {t("Leisure CRM")}</div>
+        <Brand className="px-1 pb-4" />
         <div className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/5 p-2.5">
           {me.user.logoUrl ? <img src={thumbnail(me.user.logoUrl, "fit")} alt="" className="size-9 rounded-xl bg-silk object-contain" /> : <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-gold/15 text-gold"><Building2 size={17} /></span>}
-          <span className="min-w-0"><span className="block truncate text-sm font-semibold">{me.user.companyName}</span><span className="block text-xs text-white/65">{t(roleLabels[me.user.role])}</span></span>
+          <span className="min-w-0"><span className="block truncate text-sm font-semibold">{me.user.companyName}</span><span className="block text-xs text-white/65">{roleName(me.user.role)}</span></span>
         </div>
         <Nav groups={groups} path={path} isTeam={isTeam} onNavigate={() => setMenu(false)} />
       </aside>
@@ -98,7 +102,7 @@ export function Shell({ me, children }: { me: Me; children: ReactNode }) {
           <div className="min-w-0 flex-1"><span className="block truncate px-1 text-sm font-semibold lg:hidden">{me.user.companyName}</span><OrganizationTabs me={me} className="max-lg:hidden" /></div>
           {isTeam ? me.user.modules.includes("attendance") && <ClockButton /> : me.user.modules.includes("checkins") && <CheckInButton />}
           {isTeam && me.assistant && me.user.modules.includes("assistant") && <Button data-tour="ai" variant="dark" aria-expanded={assistant} onClick={() => setAssistant(!assistant)} aria-label={t("AI assistant")} className="max-sm:size-10 max-sm:p-0!"><Sparkles size={16} className="text-gold" /><span className="max-sm:hidden">{t("Ask AI")}</span></Button>}
-          <span data-tour="bell"><NoticeBell me={me} /></span>
+          {me.user.modules.includes("clients") && <span data-tour="bell"><NoticeBell me={me} /></span>}
           <ProfileMenu me={me} onTour={() => { setMenu(false); setAssistant(false); setTour(true); }} />
         </div>
         <OrganizationTabs me={me} className="mt-2 lg:hidden" />
@@ -178,7 +182,7 @@ function OrganizationTabs({ me, className }: { me: Me; className?: string }) {
       {renaming && (
         <Modal title={t("Change the organization's name")} onClose={() => setRenaming(false)}>
           <Form submitLabel={t("Save")} footer={<Button onClick={() => setRenaming(false)}>{t("Cancel")}</Button>} onSubmit={(values) => api("PUT", "/organizations/current/name", values).then(() => { toastAfterReload(t("The name is changed")); window.location.reload(); })}>
-            <Field label={t("Name")} hint={t("The new name shows everywhere: for the team, for clients and on receipts.")}><Input name="name" required minLength={2} maxLength={100} autoFocus defaultValue={me.user.companyName} /></Field>
+            <Field label={t("Name")} hint={isStore() ? t("The new name shows everywhere in the portal.") : t("The new name shows everywhere: for the team, for clients and on receipts.")}><Input name="name" required minLength={2} maxLength={100} autoFocus defaultValue={me.user.companyName} /></Field>
           </Form>
         </Modal>
       )}
@@ -186,7 +190,7 @@ function OrganizationTabs({ me, className }: { me: Me; className?: string }) {
         <Modal title={t("Add organization")} onClose={() => setAdding(false)}>
           <Form submitLabel={t("Add organization")} onSubmit={(values) => api("POST", "/organizations", values).then(() => { toastAfterReload(t("Organization added")); openHome(); })}>
             <OrganizationFields />
-            <p className="text-sm text-muted">{t("It starts empty, with its own clients, staff and plans. You will be switched to it.")}</p>
+            <p className="text-sm text-muted">{t("It starts empty, with its own records and staff. You will be switched to it.")}</p>
           </Form>
         </Modal>
       )}
@@ -279,20 +283,23 @@ export const LanguageSelect = ({ className }: { className?: string }) => (
   </select>
 );
 
-export type Organization = { name: string; nameAr: string | null; industry: string | null; phone: string | null; phone2: string | null; address: string | null; receiptNote: string | null; country: string; trn: string | null };
+export type Organization = { kind: BusinessKind; name: string; nameAr: string | null; industry: string | null; phone: string | null; phone2: string | null; address: string | null; receiptNote: string | null; country: string; trn: string | null };
 
 export function OrganizationFields({ value }: { value?: Organization }) {
+  const [kind, setKind] = useState<BusinessKind>(value?.kind ?? "GYM");
+  const isGym = kind === "GYM";
   return (
     <div className="grid gap-4 sm:grid-cols-2">
+      <Field className="sm:col-span-2" label={t("What is it?")} hint={isGym ? t("Clients, subscriptions, check-ins, classes and payments.") : t("Products with SKU and quantity, stock and sales.")}><Select name="kind" value={kind} onChange={(e) => setKind(e.target.value as BusinessKind)}>{Object.entries(businessKinds).map(([key, label]) => <option key={key} value={key}>{t(label)}</option>)}</Select></Field>
       <Field label={t("Name")}><Input name="name" required minLength={2} maxLength={100} defaultValue={value?.name} /></Field>
-      <Field label={t("Name in Arabic")} hint={t("Optional. Shown on receipts under the name.")}><Input name="nameAr" dir="rtl" lang="ar" maxLength={150} defaultValue={value?.nameAr ?? ""} /></Field>
-      <Field label={t("Type of business")}><Input name="industry" maxLength={60} placeholder="e.g. Gym" defaultValue={value?.industry ?? ""} /></Field>
+      {isGym && <Field label={t("Name in Arabic")} hint={t("Optional. Shown on receipts under the name.")}><Input name="nameAr" dir="rtl" lang="ar" maxLength={150} defaultValue={value?.nameAr ?? ""} /></Field>}
+      <Field label={t("Type of business")}><Input name="industry" maxLength={60} placeholder={isGym ? "e.g. Gym" : "e.g. Export leftover clothes"} defaultValue={value?.industry ?? ""} /></Field>
       <Field label={t("Phone")}><Input name="phone" type="tel" maxLength={30} defaultValue={value?.phone ?? ""} /></Field>
       <Field label={t("Second phone")}><Input name="phone2" type="tel" maxLength={30} defaultValue={value?.phone2 ?? ""} /></Field>
       <Field label={t("Address")}><Input name="address" maxLength={300} defaultValue={value?.address ?? ""} /></Field>
       <Field label={t("Country and currency")}><Select name="country" defaultValue={value?.country ?? "AE"}>{Object.entries(countries).map(([key, c]) => <option key={key} value={key}>{t(c.label)}</option>)}</Select></Field>
-      <Field label={t("UAE tax number (TRN)")} hint={t("Only if VAT-registered. Receipts then show the 5% VAT inside the price.")}><Input name="trn" inputMode="numeric" pattern="[0-9]{15}" title="15 digits" maxLength={15} defaultValue={value?.trn ?? ""} /></Field>
-      <Field className="sm:col-span-2" label={t("Note on receipts")} hint={t("Printed at the bottom of every receipt, for example that payments are not refundable.")}><Textarea name="receiptNote" dir="auto" rows={2} maxLength={300} defaultValue={value?.receiptNote ?? ""} /></Field>
+      {isGym && <Field label={t("UAE tax number (TRN)")} hint={t("Only if VAT-registered. Receipts then show the 5% VAT inside the price.")}><Input name="trn" inputMode="numeric" pattern="[0-9]{15}" title="15 digits" maxLength={15} defaultValue={value?.trn ?? ""} /></Field>}
+      {isGym && <Field className="sm:col-span-2" label={t("Note on receipts")} hint={t("Printed at the bottom of every receipt, for example that payments are not refundable.")}><Textarea name="receiptNote" dir="auto" rows={2} maxLength={300} defaultValue={value?.receiptNote ?? ""} /></Field>}
     </div>
   );
 }

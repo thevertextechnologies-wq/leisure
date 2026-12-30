@@ -2,13 +2,15 @@ import { z } from "zod";
 import type { Session } from "../auth/session.js";
 import { db } from "../db.js";
 import { ApiError } from "../errors.js";
-import { countries, moduleList, type Country } from "../../shared/config.js";
+import { businessKinds, countries, moduleList, type BusinessKind, type Country } from "../../shared/config.js";
 import { audit } from "./audit.js";
 
 const optionalText = (max: number) => z.string().trim().max(max).transform((v) => v || null).nullish();
 
 export const organizationInput = z.object({
   name: z.string().trim().min(2, "Enter the organization's name").max(100),
+  /** Left out: a gym, or unchanged. */
+  kind: z.enum(Object.keys(businessKinds) as [BusinessKind, ...BusinessKind[]]).optional(),
   industry: optionalText(60),
   nameAr: optionalText(150),
   phone: optionalText(30),
@@ -48,7 +50,7 @@ export async function listOrganizations(session: Session) {
 export const getOrganization = (session: Session) =>
   db.company.findUniqueOrThrow({
     where: { id: session.companyId },
-    select: { id: true, name: true, nameAr: true, industry: true, phone: true, phone2: true, address: true, receiptNote: true, currency: true, country: true, trn: true },
+    select: { id: true, kind: true, name: true, nameAr: true, industry: true, phone: true, phone2: true, address: true, receiptNote: true, currency: true, country: true, trn: true },
   });
 
 /** Creates an organization owned by the current owner and moves this session into it. */
@@ -69,8 +71,12 @@ export async function createOrganization(session: Session, input: z.infer<typeof
 
 export async function updateOrganization(session: Session, input: z.infer<typeof organizationInput>) {
   const local = localSettings(input.country);
-  if (local.currency !== session.currency && ((await db.payment.count({ where: { companyId: session.companyId } })) || (await db.creditEntry.count({ where: { companyId: session.companyId } })))) {
-    throw new ApiError(409, "The country can't change after payments were recorded, because their currency would change");
+  const where = { companyId: session.companyId };
+  const [clients, products] = await Promise.all([db.client.count({ where }), db.product.count({ where })]);
+  if (input.kind === "STORE" && session.kind !== "STORE" && clients) throw new ApiError(409, "This organization has clients, so it stays a gym. Add the store as its own organization.");
+  if (input.kind === "GYM" && session.kind !== "GYM" && products) throw new ApiError(409, "This organization has products, so it stays a store. Add the gym as its own organization.");
+  if (local.currency !== session.currency && (products || (await db.payment.count({ where })) || (await db.creditEntry.count({ where })))) {
+    throw new ApiError(409, "The country can't change after payments or products were recorded, because their currency would change");
   }
   await db.$transaction([
     db.company.update({ where: { id: session.companyId }, data: { ...input, ...local } }),

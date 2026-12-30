@@ -16,7 +16,7 @@ type Entry = { by: "me" | "ai"; text: string } | { by: "steps"; tools: string[] 
 const MAX_STEPS = 8;
 const languageNames = { en: "English", ar: "Arabic", ur: "Urdu", hi: "Hindi" };
 const looking: Record<string, string> = {
-  get_overview: t("Looked at today's numbers"), list_clients: t("Went through the clients"), get_client: t("Opened a client's profile"), list_unpaid: t("Checked unpaid balances"),
+  get_overview: t("Looked at today's numbers"), list_clients: t("Went through the clients"), get_client: t("Opened a client's profile"), list_products: t("Checked the products"), list_stock_changes: t("Checked sales and stock"), list_unpaid: t("Checked unpaid balances"),
   list_tickets: t("Went through the tickets"), read_ticket: t("Read a ticket"), list_tasks: t("Checked the task boards"), list_schedule: t("Checked the schedule"),
   list_attendance: t("Checked attendance"), get_reports: t("Read the reports"), list_team: t("Looked up the team"),
 };
@@ -63,8 +63,9 @@ export function Assistant({ me, onClose }: { me: Me; onClose: () => void }) {
 
   const flows = [
     { label: t("Morning check"), ask: "Do the morning check: look at today's overview, waiting tickets, overdue tasks and the schedule. Tell me what matters most today, in order, and propose tasks for things nobody is working on yet.", show: true },
-    { label: t("Renewals"), ask: "Find the memberships that are ending soon or have recently expired. Check what each of them still owes, then propose follow-up tasks for the front desk with a due date.", show: isDesk },
-    { label: t("Answer tickets"), ask: "Read every ticket where a client is waiting for a reply and propose a friendly, correct reply for each. Don't promise anything you can't see in the records.", show: modules.includes("tickets") },
+    { label: t("Renewals"), ask: "Find the memberships that are ending soon or have recently expired. Check what each of them still owes, then propose follow-up tasks for the front desk with a due date.", show: isDesk && modules.includes("clients") },
+    { label: t("Low stock"), ask: "Which products are running low or out of stock? Say which of them sold best, and propose one task to order more.", show: isDesk && modules.includes("products") },
+    { label: t("Answer tickets"), ask: "Read every ticket where a client is waiting for a reply and propose a friendly, correct reply for each. Don't promise anything you can't see in the records.", show: modules.includes("tickets") && modules.includes("clients") },
     { label: t("Unpaid balances"), ask: "Who still owes us money? List them, highest first, and propose one task to call them.", show: MONEY.includes(role) && modules.includes("payments") },
     { label: t("Plan my week"), ask: "Look at the schedule for the next 7 days and my open tasks. Suggest a clear plan for the week.", show: role === "TRAINER" },
   ].filter((f) => f.show);

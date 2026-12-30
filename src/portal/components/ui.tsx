@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ButtonHTMLAttributes, type FormEvent, type InputHTMLAttributes, type ReactNode, type Ref, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
 import { Bell, Check, Eye, EyeOff, X } from "lucide-react";
-import { priorities, type Priority } from "../../../shared/config";
+import { appName, appNameLine, priorities, type Priority } from "../../../shared/config";
 import { errorText } from "../api";
 import { language, locale, t } from "../i18n";
 import type { Kind, Membership, Period } from "../types";
@@ -120,6 +120,20 @@ export function generatePassword() {
   };
   return `${pick(alphabet, 4)}-${pick(alphabet, 4)}-${pick("23456789", 3)}`;
 }
+
+/** The portal's own name, on a dark background. */
+export const Brand = ({ className, light }: { className?: string; /** On a light background. */ light?: boolean }) => {
+  const [first, ...rest] = appName.split(" ");
+  return (
+    <div dir="ltr" className={cn("flex items-center gap-2.5 rtl:flex-row-reverse", className)}>
+      <img src="/favicon.svg" alt="" className="size-10 shrink-0" />
+      <span className="min-w-0 uppercase leading-none">
+        <span className="block text-lg font-extrabold leading-none tracking-tight">{first} <span className={light ? "text-gold-dark" : "text-gold"}>{rest.join(" ")}</span></span>
+        <span className={cn("mt-1.5 block text-[0.65rem] font-semibold tracking-wide", light ? "text-muted" : "text-silk/75")}>{appNameLine}</span>
+      </span>
+    </div>
+  );
+};
 
 export const Alert = ({ children }: { children: ReactNode }) => (
   <p role="alert" className="rounded-2xl bg-red-50 px-4 py-2.5 text-sm text-red-800">{children}</p>

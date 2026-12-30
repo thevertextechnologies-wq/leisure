@@ -1,7 +1,8 @@
 import { Fragment, type ReactNode } from "react";
-import { AlertTriangle, CalendarDays, CalendarX, Clock, CreditCard, Dumbbell, HeartPulse, Info, KanbanSquare, MapPin, ScanLine, Ticket, TrendingUp, UserPlus, Users, Wallet } from "lucide-react";
-import { MANAGERS, paymentMethods } from "../../../shared/config";
+import { AlertTriangle, Boxes, CalendarDays, CalendarX, Clock, CreditCard, Dumbbell, HeartPulse, Info, KanbanSquare, MapPin, PackageX, ScanLine, Shirt, ShoppingCart, Ticket, TrendingUp, Trophy, UserPlus, Users, Wallet } from "lucide-react";
+import { DESK, MANAGERS, paymentMethods } from "../../../shared/config";
 import { LIVE, useApi, usePolling } from "../api";
+import { typeName } from "../business";
 import { locale, t, tServer } from "../i18n";
 import { BriefCard } from "../components/assistant";
 import { asParts, chartColors, Columns, DayChart, Donut, Hint, stateColors, type Part } from "../components/charts";
@@ -11,7 +12,15 @@ import { Link } from "../router";
 import type { ClientRow, Me } from "../types";
 
 type PerDay = { day: string; count: number }[];
+type Sold = { amount: number; units: number };
+type Item = { id: string; name: string; sku: string; size: string | null };
+type Store = {
+  products: number; units: number; value: number | null; low: number; out: number; running: (Item & { quantity: number })[]; types: { type: string; units: number }[];
+  sales: { today: Sold; month: Sold; days: (Sold & { day: string })[]; months: (Sold & { month: string })[]; methods: { method: keyof typeof paymentMethods; amount: number }[]; best: (Item & Sold)[] } | null;
+};
 type Dashboard = {
+  /** Only in a store. */
+  store: Store | null;
   at: string;
   clients: { counts: { clients: number; running: number; expiring: number; expired: number; upcoming: number; none: number; newThisMonth: number; renewedThisMonth: number }; expiring: ClientRow[]; plans: { name: string; count: number }[]; ending: PerDay } | null;
   visits: { today: number; trend: PerDay; places: { name: string; count: number }[]; hours: number[] } | null;
@@ -40,6 +49,22 @@ function Tile({ label, icon, tone, delay, children, note }: { label: string; ico
   );
 }
 
+const inMoneyRound = (currency: string) => (n: number) => `${currency} ${Math.round(n).toLocaleString("en-US")}`;
+/** Products side by side: the longer the bar, the more pieces. */
+function Bars({ rows, color }: { rows: { id: string; name: string; value: number }[]; color: string }) {
+  const most = Math.max(...rows.map((r) => r.value), 1);
+  return (
+    <ul className="space-y-2.5">
+      {rows.map((r) => (
+        <li key={r.id} className="text-sm">
+          <span className="flex items-baseline justify-between gap-3"><span className="min-w-0 truncate" title={r.name}><bdi>{r.name}</bdi></span><b className="shrink-0 tabular-nums">{t(r.value === 1 ? "{n} piece" : "{n} pieces", { n: r.value.toLocaleString("en-US") })}</b></span>
+          <span aria-hidden className="mt-1 block h-3 rounded-e bg-ink/5"><span className="block h-full rounded-e transition-all duration-500" style={{ width: `${(r.value / most) * 100}%`, background: color }} /></span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 const alertColors = { high: stateColors.bad, medium: stateColors.soon, info: stateColors.info };
 const shortDay = (day: string) => new Date(`${day}T00:00:00Z`).toLocaleDateString(locale, { weekday: "short", timeZone: "UTC" });
 const hourName = (hour: number) => new Date(Date.UTC(2000, 0, 1, hour)).toLocaleTimeString(locale, { hour: "numeric", hour12: true, timeZone: "UTC" });
@@ -50,7 +75,8 @@ export function DashboardPage({ me, onAddClient }: { me: Me; onAddClient: () => 
   usePolling(reload, LIVE);
   if (!data) return <PageLoading error={error} />;
   const { timezone, currency } = me.user;
-  const { clients, visits, income, money, growth, classes, sessionDays, trainers, myClients, tasks, tickets, staff, onDuty, alerts } = data;
+  const { clients, visits, income, money, growth, classes, sessionDays, trainers, myClients, tasks, tickets, staff, onDuty, alerts, store } = data;
+  const sales = store?.sales;
   const isTrainer = me.user.role === "TRAINER";
   const now = new Date();
   const hour = Number(new Intl.DateTimeFormat("en-GB", { hour: "2-digit", hourCycle: "h23", timeZone: timezone }).format(now));
@@ -59,6 +85,7 @@ export function DashboardPage({ me, onAddClient }: { me: Me; onAddClient: () => 
     ...alerts.slice(0, 4).map((a) => tServer(a.title)),
     !!clients?.expiring.length && `${t("Ending soon")}: ${names(clients.expiring)}`,
     visits && `${t("Visits today")}: ${visits.today}`,
+    sales && `${t("Sales this month")}: ${currency} ${Math.round(sales.month.amount / 100).toLocaleString("en-US")}`,
     income && `${t("Income this month")}: ${currency} ${Math.round(income.month / 100).toLocaleString("en-US")}`,
   ].filter((fact): fact is string => !!fact);
   /** Without the currency, which stands in the middle of the circle. */
@@ -72,6 +99,8 @@ export function DashboardPage({ me, onAddClient }: { me: Me; onAddClient: () => 
     </section>
   );
   const perDay = (rows: PerDay, name: string, color: string) => <Columns label={name} series={[{ name, color }]} rows={rows.map((d) => ({ label: shortDay(d.day), title: weekday(d.day), values: [d.count] }))} />;
+  const inMoney = (n: number) => `${currency} ${n.toLocaleString("en-US")}`;
+  const itemName = (p: Item) => [p.name, p.size, p.sku].filter(Boolean).join(", ");
   // The hours the gym is usually open, and any other hour somebody came.
   const hours = (visits?.hours ?? []).map((count, h) => ({ label: hourName(h), values: [count], h })).filter(({ h, values }) => values[0] || (h >= 6 && h <= 22));
   const most = Math.max(...alerts.map((a) => a.count), 1);
@@ -88,6 +117,14 @@ export function DashboardPage({ me, onAddClient }: { me: Me; onAddClient: () => 
           ))}
         </div>
       )),
+    ] },
+    { title: t("Sales"), graphs: [
+      sales && wide(t("Sales in the last 7 days"), t("Money from sales on each day, less refunds."), <ShoppingCart size={16} />, "gold", <Columns label={t("Sales in the last 7 days")} series={[{ name: t("Sales"), color: chartColors[0] }]} format={inMoney} rows={sales.days.map((d) => ({ label: shortDay(d.day), title: weekday(d.day), values: [Math.max(0, d.amount) / 100] }))} />, <More href="/products">{t("Products")}</More>),
+      sales && wide(t("Sales per month"), t("Money from sales in each month, less refunds."), <TrendingUp size={16} />, "dark", <Columns label={t("Sales per month")} series={[{ name: t("Sales"), color: chartColors[0] }]} format={inMoney} rows={sales.months.map((m) => ({ label: monthLabel(m.month), title: monthLabel(m.month, "numeric"), values: [Math.max(0, m.amount) / 100] }))} />),
+    ] },
+    { title: t("Stock"), graphs: [
+      sales && wide(t("Best sellers, 30 days"), t("The products that sold the most pieces."), <Trophy size={16} />, "green", !sales.best.length ? <Empty>{t("No sales yet. Press Sell next to a product to record one.")}</Empty> : <Bars rows={sales.best.map((b) => ({ id: b.id, name: itemName(b), value: b.units }))} color={stateColors.good} />),
+      store && wide(t("Running out"), t("The products with the fewest pieces left."), <PackageX size={16} />, "red", !store.running.length ? <Empty>{store.products ? t("Every product has enough pieces.") : t("No products yet. Add the first one with its type, SKU and quantity.")}</Empty> : <Bars rows={store.running.map((p) => ({ id: p.id, name: itemName(p), value: p.quantity }))} color={stateColors.soon} />, <More href="/products">{t("Products")}</More>),
     ] },
     { title: t("Clients"), graphs: [
       growth && wide(t("New clients and renewals"), t("Who joined for the first time, and who came back for more."), <TrendingUp size={16} />, "dark", <Columns label={t("New clients and renewals")} series={[{ name: t("New clients"), color: chartColors[0] }, { name: t("Renewals"), color: chartColors[1] }]} rows={growth.months.map((m) => ({ label: monthLabel(m.month), title: monthLabel(m.month, "numeric"), values: [m.joined, m.renewed] }))} />),
@@ -109,6 +146,9 @@ export function DashboardPage({ me, onAddClient }: { me: Me; onAddClient: () => 
   ];
   const shown = sections.map(({ tour, title, graphs }) => ({ tour, title, graphs: graphs.filter((graph) => !!graph) })).filter((section) => section.graphs.length > 0);
   const pies = [
+    store && pie(t("Stock"), <Boxes size={16} />, "green", [{ label: t("Enough"), value: store.products - store.low - store.out, color: stateColors.good }, { label: t("Running low"), value: store.low, color: stateColors.soon }, { label: t("Out of stock"), value: store.out, color: stateColors.bad }], t("Products"), t("No products yet."), <More href="/products">{t("Products")}</More>),
+    store && pie(t("Pieces by type"), <Shirt size={16} />, "gold", asParts(store.types.map((x) => ({ label: typeName(x.type), value: x.units }))), t("Pieces"), t("Nothing in stock yet.")),
+    sales && pie(t("Sales this month by payment method"), <CreditCard size={16} />, "blue", sales.methods.map((m, i) => ({ label: t(paymentMethods[m.method]), value: Math.max(0, m.amount), color: chartColors[i] })), currency, t("No sales this month."), undefined, cash),
     clients && pie(t("Memberships"), <HeartPulse size={16} />, "green", membershipParts(clients.counts), t("Clients"), t("Add your first client to get started."), <More href="/clients">{t("Clients")}</More>),
     growth?.methods && pie(t("This month by payment method"), <CreditCard size={16} />, "blue", (Object.keys(paymentMethods) as (keyof typeof paymentMethods)[]).map((key, i) => ({ label: t(paymentMethods[key]), value: growth.methods!.find((m) => m.method === key)?.amount ?? 0, color: chartColors[i] })), currency, t("No payments this month."), undefined, cash),
     money && pie(t("Received and still to pay"), <Wallet size={16} />, "red", [{ label: t("Received"), value: money.received, color: stateColors.good }, { label: t("Still to pay"), value: money.due, color: stateColors.bad }], currency, t("No payments yet."), <More href="/payments">{t("Payments")}</More>, cash),
@@ -121,6 +161,9 @@ export function DashboardPage({ me, onAddClient }: { me: Me; onAddClient: () => 
   ].filter((graph) => !!graph);
   /** The most important numbers in plain sentences. */
   const inShort = [
+    sales && t("Sold today: {n} pieces for {amount}.", { n: sales.today.units, amount: `${currency} ${cash(sales.today.amount)}` }),
+    sales && t("Sold this month: {n} pieces for {amount}.", { n: sales.month.units, amount: `${currency} ${cash(sales.month.amount)}` }),
+    store && t("In stock: {n} pieces of {n2} products.", { n: store.units.toLocaleString("en-US"), n2: store.products }),
     clients && t("{n} of {total} clients have a running membership.", { n: clients.counts.running, total: clients.counts.clients }),
     !!clients?.counts.expiring && t("Ending within 7 days: {n}.", { n: clients.counts.expiring }),
     !!clients?.counts.expired && t("Expired: {n}.", { n: clients.counts.expired }),
@@ -146,6 +189,7 @@ export function DashboardPage({ me, onAddClient }: { me: Me; onAddClient: () => 
               {t(error ? "No connection. Numbers from {time}" : "Live, updated at {time}", { time: new Date(data.at).toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit", second: "2-digit", timeZone: timezone }) })}
             </p>
           </div>
+          {store && DESK.includes(me.user.role) && <Link href="/products" className={buttonClass("primary")}><ShoppingCart size={16} /> {t("Products and sales")}</Link>}
           {clients && (
             <div className="flex flex-wrap gap-2">
               <Button variant="primary" onClick={onAddClient}><UserPlus size={16} /> {t("Add client")}</Button>
@@ -154,6 +198,17 @@ export function DashboardPage({ me, onAddClient }: { me: Me; onAddClient: () => 
           )}
         </div>
       </section>
+
+      {store && (
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+          {sales ? <><Tile label={t("Sales today")} icon={<ShoppingCart size={18} />} tone="dark" delay={60} note={t("{n} pieces sold", { n: sales.today.units })}><CountUp value={sales.today.amount / 100} format={inMoneyRound(currency)} /></Tile>
+          <Tile label={t("Sales this month")} icon={<Wallet size={18} />} tone="red" delay={120} note={t("{n} pieces sold", { n: sales.month.units })}><CountUp value={sales.month.amount / 100} format={inMoneyRound(currency)} /></Tile></>
+            : <><Tile label={t("Products for sale")} icon={<Shirt size={18} />} tone="dark" delay={60}><CountUp value={store.products} /></Tile>
+          <Tile label={t("Out of stock")} icon={<PackageX size={18} />} tone="red" delay={120}><CountUp value={store.out} /></Tile></>}
+          <Tile label={t("Pieces in stock")} icon={<Boxes size={18} />} tone="green" delay={180} note={store.value === null ? undefined : t("Worth {amount}", { amount: `${currency} ${cash(store.value)}` })}><CountUp value={store.units} /></Tile>
+          <Tile label={t("Running low")} icon={<AlertTriangle size={18} />} tone="gold" delay={240} note={sales ? t("{n} out of stock", { n: store.out }) : undefined}><CountUp value={store.low} /></Tile>
+        </div>
+      )}
 
       {(clients || income) && (
         <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">

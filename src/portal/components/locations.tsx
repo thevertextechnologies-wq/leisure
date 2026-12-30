@@ -3,6 +3,7 @@ import { Check, ExternalLink, LocateFixed, MapPin, Plus, X } from "lucide-react"
 import { distanceM, isInside, MAX_ACCURACY_M } from "../../../shared/geo";
 import { api, errorText, useApi } from "../api";
 import { currentPosition, type Position } from "../geo";
+import { isStore } from "../business";
 import { t } from "../i18n";
 import type { Location } from "../types";
 import { Alert, Button, buttonClass, Card, cn, ConfirmModal, Field, Form, Input, Loading, Modal, Select } from "./ui";
@@ -58,7 +59,7 @@ export function LocationsCard() {
   const how = [t("Stand in your office with your phone."), t("Press the button and allow location."), t("Done: attendance works only there.")];
   return (
     <Card title={t("Office location")} icon={<MapPin size={16} />} tone="dark" action={!!data?.length && <Button onClick={() => setEditing({ location: null })}><Plus size={16} /> {t("Add location")}</Button>}>
-      <p className="mb-4 text-sm text-muted">{t("Staff can clock in, and clients can check in themselves, only within the radius of a location.")}</p>
+      <p className="mb-4 text-sm text-muted">{isStore() ? t("Staff can clock in only within the radius of a location.") : t("Staff can clock in, and clients can check in themselves, only within the radius of a location.")}</p>
       {!data ? <Loading error={error} /> : !data.length ? (
         <div className="grid items-center gap-6 md:grid-cols-2">
           <Radar radiusM={75} className="min-h-72" />
@@ -103,7 +104,7 @@ function LocationItem({ location: l, onEdit, onDelete }: { location: Location; o
         {l.address && <p className="break-words text-sm text-muted">{l.address}</p>}
         <a className="mt-1 inline-flex min-h-8 items-center gap-1.5 self-start text-sm font-semibold text-brand hover:underline" target="_blank" rel="noreferrer" href={`https://www.google.com/maps?q=${l.latitude},${l.longitude}`}>{t("Open in Google Maps")} <ExternalLink size={14} /></a>
         <div role="status" className="my-3 text-sm">
-          {you && (!exact ? <p className="rounded-2xl bg-gold-soft px-3.5 py-2.5 text-gold-dark">{t("Accurate to only {n} m. A phone at the gym, or Google Maps, gives a better position.", { n: Math.round(you.accuracy) })}</p>
+          {you && (!exact ? <p className="rounded-2xl bg-gold-soft px-3.5 py-2.5 text-gold-dark">{t("Accurate to only {n} m. A phone at your location, or Google Maps, gives a better position.", { n: Math.round(you.accuracy) })}</p>
             : <p className={cn("flex items-center gap-2 rounded-2xl px-3.5 py-2.5 font-medium", inside ? "bg-leaf-soft text-leaf-dark" : "bg-brand-soft text-brand-dark")}>{inside ? <Check size={16} className="shrink-0" /> : <X size={16} className="shrink-0" />}{inside ? t("You are inside, {n} m away. Attendance works here.", { n: distance }) : t("You are outside, {n} m away. Attendance does not work here.", { n: distance })}</p>)}
           {error && <Alert>{error}</Alert>}
         </div>
@@ -130,7 +131,7 @@ function LocationModal({ location, here, onClose, onSaved }: Editing & { onClose
     try {
       const p = await currentPosition();
       setCoordinates(`${p.latitude.toFixed(6)}, ${p.longitude.toFixed(6)}`);
-      setMessage(p.accuracy > MAX_ACCURACY_M ? t("Accurate to only {n} m. A phone at the gym, or Google Maps, gives a better position.", { n: Math.round(p.accuracy) }) : t("Found, accurate to {n} m.", { n: Math.round(p.accuracy) }));
+      setMessage(p.accuracy > MAX_ACCURACY_M ? t("Accurate to only {n} m. A phone at your location, or Google Maps, gives a better position.", { n: Math.round(p.accuracy) }) : t("Found, accurate to {n} m.", { n: Math.round(p.accuracy) }));
     } catch (e) {
       setError(errorText(e));
     }

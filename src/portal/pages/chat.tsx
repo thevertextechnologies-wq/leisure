@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowLeft, LogOut, MessagesSquare, Plus, UserPlus, Users } from "lucide-react";
-import { roleLabels } from "../../../shared/config";
+import { roleName } from "../business";
 import { api, errorText, useApi, usePolling } from "../api";
 import { t, tServer } from "../i18n";
 import { Attachments, Composer } from "../components/messages";
@@ -53,7 +53,7 @@ export function ChatPage({ me, roomId }: { me: Me; roomId?: string }) {
                 {others.map((p) => (
                   <li key={p.id}>
                     <button type="button" onClick={() => openChat([p.id]).then(({ id }) => { reload(); navigate(`/chat/${id}`); }, (e) => toast(errorText(e), true))} className="flex w-full items-center gap-3 rounded-2xl p-2.5 text-start text-sm hover:bg-navy/5">
-                      <Avatar name={p.name} url={p.photoUrl} /><span className="min-w-0"><span className="block truncate font-semibold">{p.name}</span><span className="block text-muted">{t(roleLabels[p.role])}</span></span>
+                      <Avatar name={p.name} url={p.photoUrl} /><span className="min-w-0"><span className="block truncate font-semibold">{p.name}</span><span className="block text-muted">{roleName(p.role)}</span></span>
                     </button>
                   </li>
                 ))}
@@ -86,7 +86,7 @@ function GroupModal({ people, onClose, onSubmit, adding }: { people: TeamMember[
             {people.map((p) => (
               <li key={p.id}><label className="flex min-h-12 items-center gap-3 rounded-2xl px-2 text-sm hover:bg-gold-soft">
                 <input type="checkbox" className="size-4 accent-brand" checked={chosen.includes(p.id)} onChange={(e) => setChosen(e.target.checked ? [...chosen, p.id] : chosen.filter((id) => id !== p.id))} />
-                <Avatar name={p.name} url={p.photoUrl} size="size-8" /><span className="font-medium">{p.name}</span><span className="text-muted">{t(roleLabels[p.role])}</span>
+                <Avatar name={p.name} url={p.photoUrl} size="size-8" /><span className="font-medium">{p.name}</span><span className="text-muted">{roleName(p.role)}</span>
               </label></li>
             ))}
           </ul>
@@ -117,7 +117,7 @@ function ThreadView({ me, room, people, onChanged }: { me: Me; room: Room; peopl
       <header className="flex items-center gap-3 border-b border-line p-3">
         <Link href="/chat" aria-label={t("All chats")} className="grid size-9 place-items-center rounded-full hover:bg-gold-soft md:hidden"><ArrowLeft size={18} className="rtl:-scale-x-100" /></Link>
         <RoomIcon room={room} />
-        <span className="min-w-0 flex-1 text-sm"><span className="block truncate font-semibold">{roomTitle(room)}</span><span className="block truncate text-muted">{room.kind === "TEAM" ? t("Everyone with a staff login") : room.kind === "GROUP" ? data?.members.map((m) => m.name).join(", ") : t(roleLabels[people.find((p) => p.id === room.otherId)?.role ?? "TRAINER"])}</span></span>
+        <span className="min-w-0 flex-1 text-sm"><span className="block truncate font-semibold">{roomTitle(room)}</span><span className="block truncate text-muted">{room.kind === "TEAM" ? t("Everyone with a staff login") : room.kind === "GROUP" ? data?.members.map((m) => m.name).join(", ") : roleName(people.find((p) => p.id === room.otherId)?.role ?? "TRAINER")}</span></span>
         {room.kind === "GROUP" && <><Button aria-label={t("Add people")} onClick={() => setOpen("add")} className="size-10 p-0!"><UserPlus size={16} /></Button><Button aria-label={t("Leave group")} onClick={() => setOpen("leave")} className="size-10 p-0!"><LogOut size={16} /></Button></>}
       </header>
       <div ref={scroller} onScroll={(e) => { const el = e.currentTarget; atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80; }} className="min-h-0 flex-1 overflow-y-auto p-4">

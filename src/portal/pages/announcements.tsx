@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Megaphone, Plus } from "lucide-react";
 import { MANAGERS } from "../../../shared/config";
 import { api, useApi } from "../api";
+import { isStore } from "../business";
 import { t } from "../i18n";
 import { Badge, Button, Card, Checkbox, ConfirmModal, dateTime, Empty, Field, Form, Input, Loading, Modal, PageHeader, Textarea } from "../components/ui";
 import type { Me } from "../types";
@@ -16,7 +17,7 @@ export function AnnouncementsPage({ me }: { me: Me }) {
   const current = editing === "new" ? null : editing;
   return (
     <>
-      <PageHeader title={t("Announcements")} subtitle={canEdit ? t("The whole team and every client with a login see these") : undefined} action={canEdit && <Button variant="primary" onClick={() => setEditing("new")}><Plus size={16} /> {t("New announcement")}</Button>} />
+      <PageHeader title={t("Announcements")} subtitle={canEdit ? isStore() ? t("The whole team sees these") : t("The whole team and every client with a login see these") : undefined} action={canEdit && <Button variant="primary" onClick={() => setEditing("new")}><Plus size={16} /> {t("New announcement")}</Button>} />
       {!data ? <Loading error={error} /> : !data.length ? <Card><Empty>{t("No announcements yet.")}</Empty></Card> : (
         <div className="space-y-4">
           {data.map((a) => (

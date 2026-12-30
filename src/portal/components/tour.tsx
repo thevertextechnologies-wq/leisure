@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
-import { ArrowLeft, ArrowRight, Compass, CreditCard, MapPin, PartyPopper, Tags, UserPlus, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Compass, CreditCard, MapPin, Package, PartyPopper, Tags, UserPlus, X } from "lucide-react";
 import { DESK, MANAGERS } from "../../../shared/config";
+import { isStore } from "../business";
 import { isRtl, t } from "../i18n";
 import { navigate } from "../router";
 import type { Me } from "../types";
@@ -19,15 +20,18 @@ function stepsFor(me: Me): Step[] {
   const isDesk = DESK.includes(role);
   const start = t("Start");
   const clients = t("Clients");
+  const store = isStore();
   const team = t("Team");
   const manage = t("Manage");
   const steps: Step[] = [
     { chapter: start, at: "menu", title: t("The menu"), text: t("Every page is here, in groups. You only see what your job needs.") },
     { chapter: start, href: "/dashboard", at: "live", title: t("Command Centre"), text: t("Your numbers in plain words. They update by themselves every few seconds."), tip: t("The green dot shows that the numbers are live.") },
-    { chapter: start, href: "/dashboard", at: "circles", title: t("Everything in one line"), text: t("Each circle shows one thing, such as memberships or money. The colours and numbers under it say what is what."), tip: t("Point at a colour, or tap it, to see its share.") },
+    { chapter: start, href: "/dashboard", at: "circles", title: t("Everything in one line"), text: store ? t("Each circle shows one thing, such as stock or sales. The colours and numbers under it say what is what.") : t("Each circle shows one thing, such as memberships or money. The colours and numbers under it say what is what."), tip: t("Point at a colour, or tap it, to see its share.") },
     { chapter: start, href: "/dashboard", at: "todo", title: t("What to do now"), text: t("Start here every day. Press a bar to open the page where you can solve it.") },
     { chapter: start, href: "/membership", at: "page", title: t("My profile"), text: t("Your membership, receipts, training and progress pictures. Check in with the red button when you are at the gym.") },
     { chapter: start, at: "checkin", when: isClient, title: t("Check in"), text: t("Press this when you arrive. It works only at the gym, so keep location switched on.") },
+    { chapter: t("Store"), href: "/products", at: "add-product", when: isDesk, title: t("Add product"), text: t("Name, type, SKU, quantity and price in one form. A picture can be added right after."), tip: t("Give every size its own SKU, so you know exactly what is left.") },
+    { chapter: t("Store"), href: "/products", at: "page", title: t("Products"), text: isDesk ? t("Press Sell when something is sold, and Stock when pieces come in, come back or are damaged. The numbers follow by themselves.") : t("Look up a product, its price and how many pieces are left.") },
     { chapter: clients, href: "/clients", at: "add-client", title: t("Add client"), text: t("Name, plan and first payment in one form. The expiry date is worked out from the plan."), tip: t("Give the client a login there too, so they see their own profile.") },
     { chapter: clients, href: "/clients", at: "client-search", title: t("Find anyone"), text: t("Type a name, phone or email. Open a client to see their days left, payments, visits and training as graphs.") },
     { chapter: clients, href: "/checkins", at: "page", title: t("Check-ins"), text: t("Type a name and check the client in. Clients can also check in from their own phone at the gym.") },
@@ -37,14 +41,14 @@ function stepsFor(me: Me): Step[] {
     { chapter: clients, href: "/payments", at: "page", title: t("Payments"), text: t("Record a payment, print the receipt and see who still owes money.") },
     { chapter: team, href: "/boards", at: "page", title: t("Task boards"), text: t("Cards for the team's work. Drag them from list to list, and add checklists, comments and files.") },
     { chapter: team, href: "/chat", title: t("Messages"), at: "page", text: t("Message one colleague, a group or the whole team, with files.") },
-    { chapter: team, href: "/tickets", at: "page", title: t("Tickets"), text: isClient ? t("Ask a question or report a problem. The reply appears here.") : t("Questions and problems from clients and the team, with replies and a status.") },
+    { chapter: team, href: "/tickets", at: "page", title: t("Tickets"), text: isClient ? t("Ask a question or report a problem. The reply appears here.") : store ? t("Questions and problems inside the team, with replies and a status.") : t("Questions and problems from clients and the team, with replies and a status.") },
     { chapter: team, at: "clock", when: !isClient && modules.includes("attendance"), title: t("Clock in"), text: t("Press this when you arrive and again when you leave. It works only at the office location.") },
-    { chapter: team, href: "/attendance", at: "page", title: t("Attendance"), text: isManager ? t("Who came when, hours per person, late arrivals and clients' visits.") : t("Clock in with the red button when you are at the gym. Your days and hours appear here.") },
+    { chapter: team, href: "/attendance", at: "page", title: t("Attendance"), text: store ? isManager ? t("Who came when, hours per person and late arrivals.") : t("Clock in with the red button when you are at work. Your days and hours appear here.") : isManager ? t("Who came when, hours per person, late arrivals and clients' visits.") : t("Clock in with the red button when you are at the gym. Your days and hours appear here.") },
     { chapter: team, href: "/staff", at: "page", title: t("Staff"), text: t("Your team with jobs, roles, shifts and documents that expire. Create their logins here.") },
     { chapter: manage, href: "/reports", at: "page", title: t("Reports"), text: t("Income, new clients and busy hours.") },
     { chapter: manage, href: "/settings/location", at: "settings", when: isOwner, title: t("Office location"), text: t("Stand in your office and press one button. After that, attendance works only there."), tip: t("Use your phone for this: its position is more exact than a computer's.") },
     { chapter: manage, href: "/settings/security", at: "settings", title: t("Security"), text: t("Change your password, turn on two-step sign-in and see where you are signed in.") },
-    { chapter: manage, at: "bell", when: isDesk || isClient, title: t("Notices"), text: isClient ? t("Before your membership ends, you are told here.") : t("Seven days before a membership ends, you are told here.") },
+    { chapter: manage, at: "bell", when: !store && (isDesk || isClient), title: t("Notices"), text: isClient ? t("Before your membership ends, you are told here.") : t("Seven days before a membership ends, you are told here.") },
     { chapter: manage, at: "ai", when: !isClient && me.assistant && modules.includes("assistant"), title: t("Ask AI"), text: t("Ask in any language, with the button at the top. It looks things up and prepares work, and nothing changes until you approve it.") },
     { chapter: manage, at: "account", title: t("Your account"), text: t("Your settings, the language and this tour are in this menu.") },
   ];
@@ -154,7 +158,8 @@ export function Tour({ me, onClose }: { me: Me; onClose: () => void }) {
     const floor = isPhone() && spot.top <= innerHeight / 2 ? innerHeight - (card.current?.offsetHeight ?? 0) - 26 : innerHeight - 6;
     return { top, left, width: Math.min(innerWidth - 6, spot.left + spot.width + 8) - left, height: Math.max(24, Math.min(floor, spot.top + spot.height + 8) - top) };
   })();
-  const actions: [string, string, typeof MapPin][] = me.user.role === "OWNER" ? [["/settings/location", t("Set your office location"), MapPin], ["/plans", t("Set your prices"), Tags], ["/clients", t("Add your clients"), UserPlus]]
+  const actions: [string, string, typeof MapPin][] = isStore() ? [...(me.user.role === "OWNER" ? [["/settings/location", t("Set your office location"), MapPin] as [string, string, typeof MapPin]] : []), ...(DESK.includes(me.user.role) ? [["/products", t("Add your products"), Package] as [string, string, typeof MapPin]] : []), ...(canOpen(me, "/staff") ? [["/staff", t("Add your team"), UserPlus] as [string, string, typeof MapPin]] : [])]
+    : me.user.role === "OWNER" ? [["/settings/location", t("Set your office location"), MapPin], ["/plans", t("Set your prices"), Tags], ["/clients", t("Add your clients"), UserPlus]]
     : DESK.includes(me.user.role) ? [["/clients", t("Add your clients"), UserPlus], ["/payments", t("Payments"), CreditCard]] : [];
 
   return (

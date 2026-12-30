@@ -1,13 +1,14 @@
 import { useState } from "react";
 import { BarChart3, Blocks, Building2, CalendarDays, Camera, Check, Clock, CreditCard, Dumbbell, KanbanSquare, KeyRound, Languages, MapPin, Megaphone, MessagesSquare, MonitorSmartphone, ScanLine, ShieldCheck, Sparkles, TicketCheck, UserCog, UserRound } from "lucide-react";
 import { renderSVG } from "uqr";
-import { moduleList, roleLabels, type ModuleKey } from "../../../shared/config";
+import { appName, modulesFor } from "../../../shared/config";
 import { api, errorText, useApi } from "../api";
+import { isStore, roleName } from "../business";
 import { type Language, language, languages, setLanguage, t, tServer } from "../i18n";
 import { LocationsCard } from "../components/locations";
 import { Backdrop, LanguageSelect, OrganizationFields, type Organization } from "../components/Shell";
 import { ImageUpload } from "../components/uploads";
-import { Alert, Avatar, Badge, Button, Card, cn, dateTime, Empty, Field, Form, IconBox, Input, Loading, Modal, PasswordInput, toast } from "../components/ui";
+import { Alert, Avatar, Badge, Brand, Button, Card, cn, dateTime, Empty, Field, Form, IconBox, Input, Loading, Modal, PasswordInput, toast } from "../components/ui";
 import { Link } from "../router";
 import type { Me } from "../types";
 
@@ -21,7 +22,7 @@ function AuthCard({ title, subtitle, children }: { title: string; subtitle: stri
         <section className="dark-panel relative flex-col justify-between gap-12 overflow-hidden p-10 max-lg:hidden lg:flex">
           <div aria-hidden className="absolute -right-24 -top-24 size-96 animate-float rounded-full bg-[radial-gradient(circle,rgb(241_169_52/0.4),transparent_65%)]" />
           <div aria-hidden className="absolute -bottom-32 -left-20 size-96 animate-float rounded-full bg-[radial-gradient(circle,rgb(218_72_56/0.4),transparent_65%)] [animation-delay:-6s]" />
-          <div className="relative flex items-center gap-2.5 text-lg font-bold"><img src="/favicon.svg" alt="" className="size-10" /> {t("Leisure CRM")}</div>
+          <Brand className="relative" />
           <div className="relative">
             <p className="text-5xl font-bold leading-[1.05] tracking-tight">{t("Every client. Every branch.")}{" "}<span className="text-gold">{t("One place.")}</span></p>
             <ul className="mt-9 grid grid-cols-2 gap-2 text-sm text-silk/85">{highlights.map((h, i) => <li key={h} className="flex animate-reveal items-center gap-2 rounded-xl bg-white/10 px-3 py-2.5" style={{ animationDelay: `${250 + i * 70}ms` }}><span aria-hidden className="size-1.5 shrink-0 rounded-full bg-gold" />{h}</li>)}</ul>
@@ -29,7 +30,7 @@ function AuthCard({ title, subtitle, children }: { title: string; subtitle: stri
           <span />
         </section>
         <section className="animate-reveal bg-silk p-7 sm:p-10 lg:py-16">
-          <div className="mb-8 flex items-center gap-2.5 text-lg font-bold lg:hidden"><img src="/favicon.svg" alt="" className="size-9" /> {t("Leisure CRM")}</div>
+          <Brand light className="mb-8 lg:hidden" />
           <label className="mb-6 flex w-fit items-center gap-2 rounded-full bg-navy/5 px-4 text-sm"><Languages size={16} aria-hidden /><LanguageSelect /></label>
           <h1 className="text-3xl font-bold tracking-tight">{title}</h1>
           <p className="mb-7 mt-1.5 text-sm text-muted">{subtitle}</p>
@@ -49,7 +50,7 @@ export function LoginPage({ onDone }: { onDone: () => void }) {
   };
   if (first) {
     return (
-      <AuthCard key="code" title={t("Enter your code")} subtitle={t("Open your authenticator app and type the 6 digits for Leisure CRM.")}>
+      <AuthCard key="code" title={t("Enter your code")} subtitle={t("Open your authenticator app and type the 6 digits for {name}.", { name: appName })}>
         <Form submitLabel={t("Sign in")} onSubmit={({ code }) => signIn({ ...first, code })} footer={<Button onClick={() => setFirst(null)}>{t("Back")}</Button>}>
           <Field label={t("Code")} hint={t("Lost your phone? Type one of your recovery codes instead.")}><Input name="code" required autoFocus autoComplete="one-time-code" maxLength={20} dir="ltr" className="text-center text-lg font-semibold tracking-widest" /></Field>
         </Form>
@@ -118,7 +119,7 @@ export function SettingsPage({ me, section, onChanged }: { me: Me; section?: str
           <div className="min-w-0 flex-1 basis-52">
             <h1 className="break-words text-2xl font-bold tracking-tight sm:text-3xl">{me.user.name}</h1>
             <p className="truncate text-sm text-silk/75"><bdi>{me.user.email}</bdi></p>
-            <p className="mt-2 flex flex-wrap gap-2 text-xs font-semibold"><span className="rounded-full bg-gold px-3 py-1 text-navy-deep">{t(roleLabels[me.user.role])}</span><span className="rounded-full bg-white/10 px-3 py-1">{me.user.companyName}</span></p>
+            <p className="mt-2 flex flex-wrap gap-2 text-xs font-semibold"><span className="rounded-full bg-gold px-3 py-1 text-navy-deep">{roleName(me.user.role)}</span><span className="rounded-full bg-white/10 px-3 py-1">{me.user.companyName}</span></p>
           </div>
           {twoStep && (
             <Link href="/settings/security" className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-sm transition hover:bg-white/10">
@@ -237,29 +238,30 @@ function DevicesCard({ me }: { me: Me }) {
   );
 }
 
-const moduleIcons: Record<ModuleKey, typeof MapPin> = { payments: CreditCard, checkins: ScanLine, attendance: Clock, classes: CalendarDays, training: Dumbbell, staff: UserCog, announcements: Megaphone, tickets: TicketCheck, tasks: KanbanSquare, chat: MessagesSquare, reports: BarChart3, assistant: Sparkles };
+const moduleIcons: Record<ReturnType<typeof modulesFor>[number]["key"], typeof MapPin> = { payments: CreditCard, checkins: ScanLine, attendance: Clock, classes: CalendarDays, training: Dumbbell, staff: UserCog, announcements: Megaphone, tickets: TicketCheck, tasks: KanbanSquare, chat: MessagesSquare, reports: BarChart3, assistant: Sparkles };
 
 function ModulesCard({ me, onChanged }: { me: Me; onChanged: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const list = modulesFor(me.user.kind);
   async function toggle(key: string, on: boolean) {
     setBusy(true);
     setError("");
-    const disabled = moduleList.map((m) => m.key).filter((k) => (k === key ? !on : !me.user.modules.includes(k)));
+    const disabled = list.map((m) => m.key).filter((k) => (k === key ? !on : !me.user.modules.includes(k)));
     await api("PUT", "/organizations/current/modules", { disabled }).then(() => { toast(on ? t("Module switched on") : t("Module switched off")); onChanged(); }, (e) => setError(errorText(e)));
     setBusy(false);
   }
   return (
     <Card title={t("Modules for {companyName}", { companyName: me.user.companyName })} icon={<Blocks size={16} />} tone="dark">
       <ul className="grid gap-2.5 sm:grid-cols-2">
-        {moduleList.map((m) => {
+        {list.map((m) => {
           const Icon = moduleIcons[m.key];
           const on = me.user.modules.includes(m.key);
           return (
-            <li key={m.key} className="flex">
+            <li key={m.key} className="flex sm:odd:last:col-span-2">
               <label className={cn("flex w-full cursor-pointer items-start gap-3 rounded-2xl border p-3.5 text-sm transition has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-brand", on ? "border-gold/50 bg-gold-soft/50" : "border-line bg-silk text-muted")}>
                 <IconBox tone={on ? "gold" : "grey"}><Icon size={17} /></IconBox>
-                <span className="min-w-0 flex-1"><span className="block font-semibold text-ink">{t(m.label)}</span><span className="mt-0.5 block text-xs text-muted">{t(m.description)}</span></span>
+                <span className="min-w-0 flex-1"><span className="block font-semibold text-ink">{t(m.label)}</span><span className="mt-0.5 block text-xs text-muted">{t(isStore() && "storeDescription" in m ? m.storeDescription : m.description)}</span></span>
                 <input type="checkbox" role="switch" className="peer sr-only" disabled={busy} checked={on} onChange={(e) => toggle(m.key, e.target.checked)} />
                 <span aria-hidden className={cn("flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition", on ? "justify-end bg-leaf-dark" : "justify-start bg-navy/20")}><span className="size-5 rounded-full bg-white shadow" /></span>
               </label>
@@ -296,7 +298,7 @@ function OrganizationCard({ me, onChanged }: { me: Me; onChanged: () => void }) 
       {!data ? <Loading error={error} /> : (
         <Form submitLabel={t("Save")} done={t("Saved")} onSubmit={async (values) => { setSaved(false); await api("PUT", "/organizations/current", values); setSaved(true); onChanged(); }}>
           <OrganizationFields value={data} />
-          <p className="text-sm text-muted">{t("Clients see the phone and address in their portal.")}</p>
+          {!isStore() && <p className="text-sm text-muted">{t("Clients see the phone and address in their portal.")}</p>}
           {saved && <p role="status" className="text-sm text-leaf-dark">{t("Saved.")}</p>}
         </Form>
       )}

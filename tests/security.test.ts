@@ -25,6 +25,10 @@ async function person(companyId: string, role: Role, extra: { mustChangePassword
 }
 const roles: Role[] = ["OWNER", "MANAGER", "RECEPTIONIST", "ACCOUNTANT", "TRAINER", "STAFF", "CLIENT"];
 const us = Object.fromEntries(await Promise.all(roles.map(async (role) => [role, await person(gym, role)] as const))) as Record<Role, { id: string; cookie: string }>;
+/** The same people in a store: its products are closed to a gym, and a gym's clients to a store. */
+const store = (await db.company.create({ data: { name: "Store", kind: "STORE" } })).id;
+const shop = Object.fromEntries(await Promise.all(roles.map(async (role) => [role, await person(store, role)] as const))) as typeof us;
+const at = (route: { module?: string }) => (route.module === "products" ? shop : us);
 const guarded = routes.filter((r) => r.access !== "public");
 const url = (pattern: string, id = "does-not-exist") => pattern.replace(/:\w+/g, id);
 const send = (route: { method: string; pattern: string }, cookie?: string, id?: string, body: string | undefined = "{}", headers?: Record<string, string>) =>
@@ -49,7 +53,7 @@ test("every endpoint checks the role, and odd input never breaks the server", as
     for (const role of roles) {
       const may = route.access === "any" || (route.access as Role[]).includes(role);
       for (const body of may ? ["{}", "[]", "null", "not json", `{"id":{"$ne":1},"clientId":["x"],"name":"\\u0000"}`] : ["{}"]) {
-        const res = await send(route, us[role].cookie, undefined, body);
+        const res = await send(route, at(route)[role].cookie, undefined, body);
         const text = await res.text();
         if (may) assert.ok(res.status < 500 || res.status === 503, `${label(route)} as ${role} with ${body}: ${res.status} ${text}`);
         else assert.ok(res.status === 403 && /permission/.test(text), `${label(route)} as ${role}: ${res.status} ${text}`);
@@ -60,7 +64,7 @@ test("every endpoint checks the role, and odd input never breaks the server", as
   }
   for (const route of guarded.filter((r) => r.method === "GET")) for (const role of roles) {
     const may = route.access === "any" || (route.access as Role[]).includes(role);
-    assert.equal((await send(route, us[role].cookie)).status === 403, !may, `${label(route)} as ${role}`);
+    assert.equal((await send(route, at(route)[role].cookie)).status === 403, !may, `${label(route)} as ${role}`);
   }
 });
 
@@ -89,20 +93,21 @@ test("ids of another organization open nothing and change nothing", async () => 
   const attendance = await db.attendance.create({ data: { companyId, userId: them.id, personName: "Rival", clockInAt: new Date() } });
   const visit = await db.checkIn.create({ data: { companyId, clientId: client.id } });
   const file = await db.attachment.create({ data: { companyId, cardId: card.id, name: "a.pdf", publicId: "rival-file", bytes: 1, isImage: false } });
+  const product = await db.product.create({ data: { companyId, name: "Rival shirt", type: "Shirts", sku: "RIVAL-1", price: 100, quantity: 5, movements: { create: { kind: "RECEIVED", change: 5, byName: "Rival" } } } });
   const ids: Record<string, string> = {
     clients: client.id, plans: plan.id, locations: location.id, staff: staff.id, classes: lesson.id, tickets: ticket.id, boards: board.id, lists: board.lists[0].id, cards: card.id,
-    chat: room.id, payments: payment.id, announcements: note.id, training: session.id, attendance: attendance.id, checkins: visit.id, attachments: file.id, pictures: file.id,
+    chat: room.id, payments: payment.id, announcements: note.id, training: session.id, attendance: attendance.id, checkins: visit.id, attachments: file.id, pictures: file.id, products: product.id,
   };
   // Complete, valid bodies: only the organization may be the reason for the refusal.
   const body = JSON.stringify({
     name: "Hacked", title: "Hacked", subject: "Hacked", body: "Hacked", details: "", status: "RESOLVED", priority: "LOW", price: 1, durationMonths: 1, latitude: 25, longitude: 55, radiusM: 100, role: "TRAINER", password: "welcome123",
-    listId: board.lists[0].id, planId: plan.id, clientId: client.id, assigneeIds: [], checklist: [], userIds: [us.MANAGER.id], day: "2026-01-01", time: "10:00", durationMinutes: 60, clockIn: "10:00", goal: "Hacked", isActive: true,
+    listId: board.lists[0].id, planId: plan.id, clientId: client.id, assigneeIds: [], checklist: [], userIds: [us.MANAGER.id], day: "2026-01-01", time: "10:00", durationMinutes: 60, clockIn: "10:00", goal: "Hacked", isActive: true, type: "Hacked", sku: "HACKED", kind: "SOLD", quantity: 1,
   });
   const snapshot = async () => JSON.stringify(await Promise.all([
     db.client.findMany({ where: { companyId } }), db.membershipPlan.findMany({ where: { companyId } }), db.location.findMany({ where: { companyId } }), db.staff.findMany({ where: { companyId } }), db.gymClass.findMany({ where: { companyId }, include: { bookings: true } }),
     db.ticket.findMany({ where: { companyId }, include: { messages: true } }), db.board.findMany({ where: { companyId }, include: { lists: { include: { cards: { include: { comments: true, assignees: true, attachments: true } } } } } }),
     db.chatRoom.findMany({ where: { companyId }, include: { members: true, messages: true } }), db.payment.findMany({ where: { companyId } }), db.announcement.findMany({ where: { companyId } }), db.trainingSession.findMany({ where: { companyId } }),
-    db.attendance.findMany({ where: { companyId } }), db.checkIn.findMany({ where: { companyId } }), db.subscription.findMany({ where: { companyId } }), db.organizationMember.findMany({ where: { companyId } }),
+    db.attendance.findMany({ where: { companyId } }), db.checkIn.findMany({ where: { companyId } }), db.subscription.findMany({ where: { companyId } }), db.organizationMember.findMany({ where: { companyId } }), db.product.findMany({ where: { companyId }, include: { movements: true } }),
   ]));
   const before = await snapshot();
   let tried = 0;
@@ -110,7 +115,7 @@ test("ids of another organization open nothing and change nothing", async () => 
     const kind = route.pattern.split("/").filter((p) => p !== "my" && p !== "organizations")[1];
     assert.ok(ids[kind], `add an id for ${route.pattern} to this test`);
     for (const role of roles.filter((r) => route.access === "any" || (route.access as Role[]).includes(r))) {
-      const res = await send(route, us[role].cookie, ids[kind], body);
+      const res = await send(route, at(route)[role].cookie, ids[kind], body);
       const text = await res.text();
       // Removing your own booking of a class you never booked is a quiet no-op.
       if (label(route) !== "DELETE /my/classes/:id") assert.ok([400, 403, 404, 409].includes(res.status), `${label(route)} as ${role}: ${res.status} ${text}`);
@@ -125,15 +130,26 @@ test("ids of another organization open nothing and change nothing", async () => 
     assert.ok(res.status >= 400 && res.status < 500, `POST ${path}: ${res.status} ${JSON.stringify(res.data)}`);
   }
   assert.equal(await snapshot(), before);
-  for (const route of guarded.filter((r) => r.method === "GET" && !r.pattern.includes(":"))) assert.ok(!/\brival/i.test(await (await send(route, us.OWNER.cookie)).text()), label(route));
+  for (const route of guarded.filter((r) => r.method === "GET" && !r.pattern.includes(":"))) assert.ok(!/\brival/i.test(await (await send(route, at(route).OWNER.cookie)).text()), label(route));
+  assert.ok(!/\brival/i.test(await (await raw("GET", `/stock?product=${product.id}`, shop.OWNER.cookie, undefined)).text()));
   const membership = await db.organizationMember.findFirstOrThrow({ where: { companyId } });
   assert.equal((await call("POST", "/organizations/switch", { cookie: us.OWNER.cookie, body: { membershipId: membership.id } })).status, 403);
   assert.equal((await call("GET", "/clients", { cookie: us.OWNER.cookie, headers: { "x-company-id": companyId } })).status, 409);
 });
 
+test("a gym has no products, and a store has no clients, payments or classes", async () => {
+  for (const route of guarded.filter((r) => r.module)) {
+    const role = route.access === "any" ? "OWNER" : (route.access as Role[])[0];
+    const gymOnly = ["clients", "payments", "checkins", "classes", "training", "reports"].includes(route.module!);
+    if (route.module !== "products" && !gymOnly) continue;
+    const res = await send(route, (gymOnly ? shop : us)[role].cookie);
+    assert.ok(res.status === 403 && /module/.test(await res.text()), label(route));
+  }
+});
+
 test("a module that is off is closed on every one of its endpoints", async () => {
   await db.company.update({ where: { id: gym }, data: { disabledModules: ["payments", "checkins", "attendance", "classes", "training", "staff", "announcements", "tickets", "tasks", "chat", "reports", "assistant"] } });
-  for (const route of guarded.filter((r) => r.module)) {
+  for (const route of guarded.filter((r) => r.module && r.module !== "clients")) {
     const role = route.access === "any" ? "OWNER" : (route.access as Role[])[0];
     const res = await send(route, us[role].cookie);
     assert.ok(res.status === 403 && /module/.test(await res.text()), label(route));

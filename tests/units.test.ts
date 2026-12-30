@@ -55,8 +55,13 @@ test("cards and positions: limits hold", () => {
 });
 
 test("new modules are on until somebody turns them off", () => {
-  assert.equal(enabledModules([]).length, moduleList.length);
-  assert.ok(!enabledModules(["payments", "gone"]).includes("payments"));
+  assert.equal(enabledModules([], "GYM").length, moduleList.length + 1);
+  assert.ok(!enabledModules(["payments", "gone"], "GYM").includes("payments"));
+  // What the organization is about can't be switched off, and a store has nothing of a gym.
+  assert.ok(enabledModules(["products"], "STORE").includes("products"));
+  assert.ok(!enabledModules([], "GYM").includes("products"));
+  for (const key of ["clients", "payments", "checkins", "classes", "training", "reports"] as const) assert.ok(!enabledModules([], "STORE").includes(key), key);
+  for (const key of ["tickets", "tasks", "chat", "staff", "attendance", "announcements", "assistant"] as const) assert.ok(enabledModules([], "STORE").includes(key), key);
 });
 
 test("dates are read the way people type them, day first", async () => {

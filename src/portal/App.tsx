@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useState, type ComponentType } 
 import { t } from "./i18n";
 import { api, errorText, prefetch, RequestError, setCompanyId } from "./api";
 import { Backdrop, canOpen, screenData, Shell } from "./components/Shell";
+import { setBusiness } from "./business";
 import { setCalendarZone } from "./components/calendar";
 import { Button, Loading, PageLoading, Skeleton } from "./components/ui";
 import { FirstPasswordPage, LoginPage, SettingsPage } from "./pages/account";
@@ -53,6 +54,7 @@ const PlansPage = screen(ownerFile, "PlansPage");
 const paymentsFile = () => import("./pages/payments");
 const PaymentsPage = screen(paymentsFile, "PaymentsPage");
 const ReceiptPage = screen(() => import("./pages/receipt"), "ReceiptPage");
+const ProductsPage = screen(() => import("./pages/products"), "ProductsPage");
 const reportsFile = () => import("./pages/reports");
 const ReportsPage = screen(reportsFile, "ReportsPage");
 const staffFile = () => import("./pages/staff");
@@ -73,6 +75,7 @@ export function App() {
     try {
       const next = await api<Me>("GET", "/auth/me");
       setCompanyId(next.user.companyId);
+      setBusiness(next.user.kind);
       setCalendarZone(next.user.timezone);
       localStorage.setItem("leisure.signedIn", "1");
       setMe(next);
@@ -126,6 +129,7 @@ function Portal({ me, reload }: { me: Me; reload: () => void }) {
     checkins: () => <CheckInsPage me={me} />,
     training: () => <TrainingPage me={me} />,
     classes: () => isClient ? <MyClassesPage me={me} /> : <ClassesPage me={me} />,
+    products: () => <ProductsPage me={me} />,
     plans: () => <PlansPage me={me} />,
     payments: () => id ? <ReceiptPage me={me} id={id} /> : <PaymentsPage me={me} />,
     boards: () => id ? <BoardPage key={id} me={me} id={id} /> : <BoardsPage me={me} />,

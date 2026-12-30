@@ -19,6 +19,7 @@ import * as chat from "./modules/chat.js";
 import * as files from "./modules/files.js";
 import * as orgs from "./modules/organizations.js";
 import * as payments from "./modules/payments.js";
+import * as products from "./modules/products.js";
 import * as plans from "./modules/plans.js";
 import { addCredit, creditInput } from "./modules/accounts.js";
 import { listNotices, readNotices } from "./modules/notices.js";
@@ -147,24 +148,34 @@ export const routes: Route[] = [
 
   // Clients and plans of the active organization
   { method: "GET", pattern: "/dashboard", access: TEAM, handle: ({ session }) => getCommandCentre(session) },
-  { method: "GET", pattern: "/clients", access: DESK, handle: ({ session }) => clients.listClients(session) },
-  { method: "POST", pattern: "/clients", access: DESK, handle: async ({ session, body }) => clients.createClient(session, clients.createClientInput.parse(await body())) },
-  { method: "GET", pattern: "/clients/:id", access: DESK, handle: ({ session, params }) => clients.getClient(session, params.id) },
-  { method: "PUT", pattern: "/clients/:id", access: DESK, handle: async ({ session, params, body }) => clients.updateClient(session, params.id, clients.updateClientInput.parse(await body())) },
-  { method: "DELETE", pattern: "/clients/:id", access: MANAGERS, handle: ({ session, params }) => clients.deleteClient(session, params.id) },
-  { method: "POST", pattern: "/clients/:id/login", access: DESK, handle: async ({ session, params, body }) => clients.setClientLogin(session, params.id, clients.clientLoginInput.parse(await body()).password) },
-  { method: "POST", pattern: "/clients/:id/subscriptions", access: DESK, handle: async ({ session, params, body }) => clients.addSubscription(session, params.id, clients.subscriptionInput.parse(await body())) },
-  { method: "DELETE", pattern: "/clients/:id/subscriptions/:subscriptionId", access: MANAGERS, handle: ({ session, params }) => clients.deleteSubscription(session, params.id, params.subscriptionId) },
-  { method: "PUT", pattern: "/clients/:id/photo", access: DESK, handle: async ({ session, params, file }) => files.setClientPhoto(session, params.id, await file()) },
-  { method: "DELETE", pattern: "/clients/:id/photo", access: DESK, handle: ({ session, params }) => files.setClientPhoto(session, params.id, null) },
-  { method: "POST", pattern: "/clients/:id/files", access: DESK, handle: async ({ req, session, params, file }) => files.addClientFile(session, params.id, "DOCUMENT", fileName(req), await file()) },
-  { method: "POST", pattern: "/clients/:id/pictures", access: DESK, handle: async ({ req, session, params, file }) => files.addClientFile(session, params.id, "PICTURE", fileName(req), await file()) },
-  { method: "GET", pattern: "/clients/:id/files/:fileId", access: DESK, handle: ({ session, params }) => files.openClientFile(session, params.id, params.fileId) },
-  { method: "DELETE", pattern: "/clients/:id/files/:fileId", access: MANAGERS, handle: ({ session, params }) => files.deleteClientFile(session, params.id, params.fileId) },
-  { method: "GET", pattern: "/plans", access: DESK, handle: ({ session }) => plans.listPlans(session) },
-  { method: "POST", pattern: "/plans", access: MANAGERS, handle: async ({ session, body }) => plans.createPlan(session, plans.planInput.parse(await body())) },
-  { method: "PUT", pattern: "/plans/:id", access: MANAGERS, handle: async ({ session, params, body }) => plans.updatePlan(session, params.id, plans.planInput.parse(await body())) },
-  { method: "DELETE", pattern: "/plans/:id", access: MANAGERS, handle: ({ session, params }) => plans.deletePlan(session, params.id) },
+  { method: "GET", pattern: "/clients", module: "clients", access: DESK, handle: ({ session }) => clients.listClients(session) },
+  { method: "POST", pattern: "/clients", module: "clients", access: DESK, handle: async ({ session, body }) => clients.createClient(session, clients.createClientInput.parse(await body())) },
+  { method: "GET", pattern: "/clients/:id", module: "clients", access: DESK, handle: ({ session, params }) => clients.getClient(session, params.id) },
+  { method: "PUT", pattern: "/clients/:id", module: "clients", access: DESK, handle: async ({ session, params, body }) => clients.updateClient(session, params.id, clients.updateClientInput.parse(await body())) },
+  { method: "DELETE", pattern: "/clients/:id", module: "clients", access: MANAGERS, handle: ({ session, params }) => clients.deleteClient(session, params.id) },
+  { method: "POST", pattern: "/clients/:id/login", module: "clients", access: DESK, handle: async ({ session, params, body }) => clients.setClientLogin(session, params.id, clients.clientLoginInput.parse(await body()).password) },
+  { method: "POST", pattern: "/clients/:id/subscriptions", module: "clients", access: DESK, handle: async ({ session, params, body }) => clients.addSubscription(session, params.id, clients.subscriptionInput.parse(await body())) },
+  { method: "DELETE", pattern: "/clients/:id/subscriptions/:subscriptionId", module: "clients", access: MANAGERS, handle: ({ session, params }) => clients.deleteSubscription(session, params.id, params.subscriptionId) },
+  { method: "PUT", pattern: "/clients/:id/photo", module: "clients", access: DESK, handle: async ({ session, params, file }) => files.setClientPhoto(session, params.id, await file()) },
+  { method: "DELETE", pattern: "/clients/:id/photo", module: "clients", access: DESK, handle: ({ session, params }) => files.setClientPhoto(session, params.id, null) },
+  { method: "POST", pattern: "/clients/:id/files", module: "clients", access: DESK, handle: async ({ req, session, params, file }) => files.addClientFile(session, params.id, "DOCUMENT", fileName(req), await file()) },
+  { method: "POST", pattern: "/clients/:id/pictures", module: "clients", access: DESK, handle: async ({ req, session, params, file }) => files.addClientFile(session, params.id, "PICTURE", fileName(req), await file()) },
+  { method: "GET", pattern: "/clients/:id/files/:fileId", module: "clients", access: DESK, handle: ({ session, params }) => files.openClientFile(session, params.id, params.fileId) },
+  { method: "DELETE", pattern: "/clients/:id/files/:fileId", module: "clients", access: MANAGERS, handle: ({ session, params }) => files.deleteClientFile(session, params.id, params.fileId) },
+  { method: "GET", pattern: "/plans", module: "clients", access: DESK, handle: ({ session }) => plans.listPlans(session) },
+  { method: "POST", pattern: "/plans", module: "clients", access: MANAGERS, handle: async ({ session, body }) => plans.createPlan(session, plans.planInput.parse(await body())) },
+  { method: "PUT", pattern: "/plans/:id", module: "clients", access: MANAGERS, handle: async ({ session, params, body }) => plans.updatePlan(session, params.id, plans.planInput.parse(await body())) },
+  { method: "DELETE", pattern: "/plans/:id", module: "clients", access: MANAGERS, handle: ({ session, params }) => plans.deletePlan(session, params.id) },
+
+  // Products and stock of a store
+  { method: "GET", pattern: "/products", module: "products", access: TEAM, handle: ({ session }) => products.listProducts(session) },
+  { method: "POST", pattern: "/products", module: "products", access: DESK, handle: async ({ session, body }) => products.createProduct(session, products.newProductInput.parse(await body())) },
+  { method: "PUT", pattern: "/products/:id", module: "products", access: DESK, handle: async ({ session, params, body }) => products.updateProduct(session, params.id, products.productInput.parse(await body())) },
+  { method: "DELETE", pattern: "/products/:id", module: "products", access: MANAGERS, handle: ({ session, params }) => products.deleteProduct(session, params.id) },
+  { method: "PUT", pattern: "/products/:id/photo", module: "products", access: DESK, handle: async ({ session, params, file }) => files.setProductPhoto(session, params.id, await file()) },
+  { method: "DELETE", pattern: "/products/:id/photo", module: "products", access: DESK, handle: ({ session, params }) => files.setProductPhoto(session, params.id, null) },
+  { method: "POST", pattern: "/products/:id/stock", module: "products", access: DESK, handle: async ({ session, params, body }) => products.recordStock(session, params.id, products.stockInput.parse(await body())) },
+  { method: "GET", pattern: "/stock", module: "products", access: MONEY, handle: ({ req, session }) => products.listStock(session, query(req, "product")) },
 
   // Payments
   { method: "GET", pattern: "/payments", module: "payments", access: MONEY, handle: ({ session }) => payments.listPayments(session) },
@@ -261,8 +272,8 @@ export const routes: Route[] = [
   { method: "POST", pattern: "/assistant/brief", module: "assistant", access: MANAGERS, handle: async ({ session, body }) => assistant.dailyBrief(session, assistant.briefInput.parse(await body())) },
 
   // Client: their own record only
-  { method: "GET", pattern: "/my/membership", access: CLIENT, handle: ({ session }) => clients.getOwnProfile(session) },
-  { method: "POST", pattern: "/my/pictures", access: CLIENT, handle: async ({ req, session, file }) => files.addClientFile(session, await files.ownClientId(session), "PICTURE", fileName(req), await file()) },
-  { method: "GET", pattern: "/my/pictures/:id", access: CLIENT, handle: async ({ session, params }) => files.openClientFile(session, await files.ownClientId(session), params.id) },
-  { method: "DELETE", pattern: "/my/pictures/:id", access: CLIENT, handle: async ({ session, params }) => files.deleteClientFile(session, await files.ownClientId(session), params.id) },
+  { method: "GET", pattern: "/my/membership", module: "clients", access: CLIENT, handle: ({ session }) => clients.getOwnProfile(session) },
+  { method: "POST", pattern: "/my/pictures", module: "clients", access: CLIENT, handle: async ({ req, session, file }) => files.addClientFile(session, await files.ownClientId(session), "PICTURE", fileName(req), await file()) },
+  { method: "GET", pattern: "/my/pictures/:id", module: "clients", access: CLIENT, handle: async ({ session, params }) => files.openClientFile(session, await files.ownClientId(session), params.id) },
+  { method: "DELETE", pattern: "/my/pictures/:id", module: "clients", access: CLIENT, handle: async ({ session, params }) => files.deleteClientFile(session, await files.ownClientId(session), params.id) },
 ];

@@ -72,9 +72,9 @@ function useAction(onChanged: () => void) {
 }
 
 /** Takes a picture with the camera of this phone or computer. Where the page can't use it, the phone's own camera app opens. */
-function CameraModal({ onClose, onTake }: { onClose: () => void; onTake: (file: File) => void }) {
+function CameraModal({ thing, onClose, onTake }: { /** Not a person: the camera at the back. */ thing?: boolean; onClose: () => void; onTake: (file: File) => void }) {
   const video = useRef<HTMLVideoElement>(null);
-  const [front, setFront] = useState(true);
+  const [front, setFront] = useState(!thing);
   const [several, setSeveral] = useState(false);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState("");
@@ -124,7 +124,7 @@ function CameraModal({ onClose, onTake }: { onClose: () => void; onTake: (file: 
           <div className="relative mx-auto aspect-square w-full max-w-[min(24rem,58dvh)] overflow-hidden rounded-3xl bg-navy">
             <video ref={video} muted playsInline aria-label={t("Camera")} className={cn("size-full object-cover", front && "-scale-x-100")} />
             {shot && <img src={shot.url} alt={t("Your picture")} className="absolute inset-0 size-full object-cover" />}
-            {!shot && <span aria-hidden className="pointer-events-none absolute inset-4 rounded-full border-2 border-dashed border-gold/80" />}
+            {!shot && !thing && <span aria-hidden className="pointer-events-none absolute inset-4 rounded-full border-2 border-dashed border-gold/80" />}
             {!ready && <p role="status" className="absolute inset-0 grid place-items-center p-6 text-center text-sm text-silk">{t("Starting the camera…")}</p>}
           </div>
           <div className="mt-5 flex flex-wrap justify-center gap-2">
@@ -137,7 +137,7 @@ function CameraModal({ onClose, onTake }: { onClose: () => void; onTake: (file: 
   );
 }
 
-export function ImageUpload({ label, name, url, path, fit, onChanged }: { label: "photo" | "logo"; name: string; url: string | null; path: string; fit?: "fill" | "fit"; onChanged: () => void }) {
+export function ImageUpload({ label, thing, name, url, path, fit, onChanged }: { label: "photo" | "logo"; thing?: boolean; name: string; url: string | null; path: string; fit?: "fill" | "fit"; onChanged: () => void }) {
   const { busy, error, run } = useAction(onChanged);
   const [camera, setCamera] = useState(false);
   const save = (file: File) => run(async () => api("PUT", path, await shrinkImage(file)), label === "photo" ? t("Photo saved") : t("Logo saved"));
@@ -150,7 +150,7 @@ export function ImageUpload({ label, name, url, path, fit, onChanged }: { label:
         {url && <Button variant="danger" disabled={busy} onClick={() => run(() => api("DELETE", path), label === "photo" ? t("Photo removed") : t("Logo removed"))}>{t("Remove")}</Button>}
       </div>
       {error && <div className="mt-3"><Alert>{error}</Alert></div>}
-      {camera && <CameraModal onClose={() => setCamera(false)} onTake={(file) => { setCamera(false); void save(file); }} />}
+      {camera && <CameraModal thing={thing} onClose={() => setCamera(false)} onTake={(file) => { setCamera(false); void save(file); }} />}
     </div>
   );
 }

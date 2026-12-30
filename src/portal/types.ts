@@ -1,6 +1,6 @@
-import type { ModuleKey, Role } from "../../shared/config";
+import type { BusinessKind, ModuleKey, Role } from "../../shared/config";
 
-export type User = { name: string; email: string; photoUrl: string | null; role: Role; mustChangePassword: boolean; companyId: string; companyName: string; logoUrl: string | null; currency: string; timezone: string; modules: ModuleKey[] };
+export type User = { name: string; email: string; photoUrl: string | null; role: Role; mustChangePassword: boolean; companyId: string; companyName: string; kind: BusinessKind; logoUrl: string | null; currency: string; timezone: string; modules: ModuleKey[] };
 export type Organization = { membershipId: string; companyId: string; name: string; industry: string | null; isActive: boolean };
 export type Me = { user: User; organizations: Organization[]; uploads: boolean; assistant: boolean };
 export type StoredFile = { id: string; name: string; bytes: number; createdAt: string };

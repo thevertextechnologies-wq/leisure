@@ -1,4 +1,4 @@
-# Leisure CRM
+# Fitness Journey CRM
 
 One owner, several organizations, one portal. The owner switches organizations with the tabs at the top;
 each has its own clients, team, places, money and settings. The first one is a gym in Dubai.
@@ -17,6 +17,10 @@ each has its own clients, team, places, money and settings. The first one is a g
 
 Modules: check-ins, training, classes, payments, task boards, team messages, tickets, announcements,
 attendance with location, staff, reports and the AI assistant. The owner can turn each one off in Settings.
+
+An organization is a gym or an online store (`Company.kind`, `modulesFor` in `shared/config.ts`). A store has products with type, SKU,
+quantity and picture, and a history of sales, deliveries, returns and counts (`server/modules/products.ts`), instead of clients,
+subscriptions, check-ins, classes, training, payments and reports.
 
 - **Attendance**: the team has shifts and clocks in and out; clients only check in. Both work only within the radius of a
   location (Settings, 75 m or about 100 steps by default).
