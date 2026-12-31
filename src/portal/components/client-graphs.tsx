@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { daysBetween } from "../../../shared/dates";
 import { locale, t } from "../i18n";
 import type { ClientDetail, ClientRow, Me } from "../types";
+import { ClientMonths } from "./client-months";
 import { asParts, chartColors, Columns, Donut, Hint, stateColors, TrendLine } from "./charts";
 import { Card, day, minor, planLabel, today, type Tone } from "./ui";
 
@@ -20,7 +21,7 @@ export const membershipParts = (n: { running: number; expiring: number; expired:
   { label: t("Expired"), value: n.expired, color: stateColors.bad }, { label: t("Upcoming"), value: n.upcoming, color: stateColors.info }, { label: t("No membership"), value: n.none, color: stateColors.none },
 ];
 
-const Graph = ({ title, hint, icon, tone, wide, children }: { title: string; hint: string; icon: ReactNode; tone: Tone; wide?: boolean; children: ReactNode }) => <Card title={title} icon={icon} tone={tone} className={wide ? "lg:col-span-6" : "lg:col-span-4"}><Hint>{hint}</Hint>{children}</Card>;
+const Graph = ({ title, hint, icon, tone, wide, full, children }: { title: string; hint: string; icon: ReactNode; tone: Tone; wide?: boolean; full?: boolean; children: ReactNode }) => <Card title={title} icon={icon} tone={tone} className={full ? "lg:col-span-12" : wide ? "lg:col-span-6" : "lg:col-span-4"}><Hint>{hint}</Hint>{children}</Card>;
 
 export function ClientsGraphs({ me, clients }: { me: Me; clients: ClientRow[] }) {
   const now = today(me.user.timezone);
@@ -38,8 +39,8 @@ export function ClientsGraphs({ me, clients }: { me: Me; clients: ClientRow[] })
       {me.user.modules.includes("payments")
         ? <Graph title={t("Clients with money to pay")} hint={t("Who has paid everything, and who has not.")} icon={<Wallet size={16} />} tone="red"><Donut parts={[{ label: t("Nothing to pay"), value: active.length - owing, color: stateColors.good }, { label: t("Money to pay"), value: owing, color: stateColors.bad }]} total={t("Active clients")} empty={t("Add your first client to get started.")} /></Graph>
         : <Graph title={t("New and renewed")} hint={t("First membership, or came back for more.")} icon={<TrendingUp size={16} />} tone="blue"><Donut parts={[{ label: t("New clients"), value: count((c) => c.kind === "NEW"), color: chartColors[0] }, { label: t("Renewed"), value: count((c) => c.kind === "RENEWAL"), color: chartColors[1] }]} total={t("Clients")} empty={t("No running memberships.")} /></Graph>}
-      <Graph wide title={t("New clients per month")} hint={t("How many clients joined in each month.")} icon={<TrendingUp size={16} />} tone="blue"><Columns label={t("New clients per month")} series={[{ name: t("New clients"), color: chartColors[0] }]} rows={perMonth(sixMonths(now, -5), (m) => [clients.filter((c) => c.joinedOn.startsWith(m)).length])} /></Graph>
-      <Graph wide title={t("Memberships ending per month")} hint={t("How many must renew in each month.")} icon={<CalendarX size={16} />} tone="red"><Columns label={t("Memberships ending per month")} series={[{ name: t("Memberships"), color: stateColors.soon }]} rows={perMonth(sixMonths(now, 0), (m) => [count((c) => !!c.membership.endDate?.startsWith(m) && c.membership.endDate >= now)])} /></Graph>
+      <ClientMonths clients={clients} now={now} />
+      <Graph full title={t("Memberships ending per month")} hint={t("How many must renew in each month.")} icon={<CalendarX size={16} />} tone="red"><Columns label={t("Memberships ending per month")} series={[{ name: t("Memberships"), color: stateColors.soon }]} rows={perMonth(sixMonths(now, 0), (m) => [count((c) => !!c.membership.endDate?.startsWith(m) && c.membership.endDate >= now)])} /></Graph>
     </div>
   );
 }
