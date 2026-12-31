@@ -188,6 +188,7 @@ export const routes: Route[] = [
 
   // WhatsApp of the organization: the owner's phone, so only the owner
   { method: "GET", pattern: "/whatsapp", module: "clients", access: OWNER, handle: ({ session }) => whatsapp.getWhatsApp(session) },
+  { method: "GET", pattern: "/whatsapp/link", module: "clients", access: OWNER, handle: ({ session }) => whatsapp.isLinked(session) },
   { method: "POST", pattern: "/whatsapp/link", module: "clients", access: OWNER, handle: ({ session }) => whatsapp.startLink(session) },
   { method: "DELETE", pattern: "/whatsapp/link", module: "clients", access: OWNER, handle: ({ session }) => whatsapp.endLink(session) },
   { method: "PUT", pattern: "/whatsapp/settings", module: "clients", access: OWNER, handle: async ({ session, body }) => whatsapp.saveWhatsAppSettings(session, whatsapp.whatsAppSettingsInput.parse(await body())) },

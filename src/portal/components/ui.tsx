@@ -30,6 +30,7 @@ const variants = {
   primary: "bg-brand text-silk shadow-[0_8px_22px_-10px_rgb(203_63_48/0.8)] enabled:hover:-translate-y-px enabled:hover:bg-brand-dark",
   plain: "glass enabled:hover:border-gold enabled:hover:bg-gold-soft",
   dark: "bg-navy text-silk enabled:hover:bg-navy-deep",
+  green: "bg-leaf-dark text-white hover:brightness-110",
   danger: "border border-red-200 bg-silk text-red-700 enabled:hover:bg-red-50",
 };
 export const buttonClass = (variant: keyof typeof variants = "plain", className?: string) =>

@@ -10,7 +10,7 @@ import type { Me } from "../types";
 import { Assistant } from "./assistant";
 import { NoticeBell } from "./bell";
 import { Tour, tourSeen } from "./tour";
-import { Avatar, Brand, Button, cn, Field, Form, Input, Modal, Select, thumbnail, toast, Toasts, Textarea, toastAfterReload } from "./ui";
+import { Avatar, Brand, Button, buttonClass, cn, Field, Form, Input, Modal, Select, thumbnail, toast, Toasts, Textarea, toastAfterReload } from "./ui";
 
 type NavItem = { href: string; label: string; icon: typeof Users; roles: Role[]; module?: ModuleKey };
 const CLIENT: Role[] = ["CLIENT"];
@@ -101,13 +101,14 @@ export function Shell({ me, children }: { me: Me; children: ReactNode }) {
       </>}</WithBadges>
 
       <header className="no-print sticky top-0 z-20 px-3 pt-3 sm:px-5 lg:px-6">
-        <div className="glass flex items-center gap-2 rounded-full p-1.5">
+        <div className="glass flex items-center gap-2 rounded-full p-1.5 max-sm:gap-1.5">
           <button type="button" data-tour="menu" onClick={() => setMenu(true)} aria-label={t("Open menu")} className="grid size-10 shrink-0 place-items-center rounded-full hover:bg-gold-soft max-sm:hidden lg:hidden"><Menu size={20} /></button>
           <div className="min-w-0 flex-1">{/* A phone has no room for the name: it is in the menu, and on the tabs below. */}
-            <img src="/favicon.svg" alt={appName} className="ms-1 size-9 sm:hidden" />
+            <img src="/favicon.svg" alt={appName} className="ms-1 size-9 max-[379px]:hidden sm:hidden" />
             <span className="block truncate px-1 text-sm font-semibold max-sm:hidden lg:hidden">{me.user.companyName}</span><OrganizationTabs me={me} className="max-lg:hidden" /></div>
           {isTeam ? me.user.modules.includes("attendance") && <ClockButton /> : me.user.modules.includes("checkins") && <CheckInButton />}
-          {isTeam && me.assistant && me.user.modules.includes("assistant") && <Button data-tour="ai" variant="dark" aria-expanded={assistant} onClick={() => setAssistant(!assistant)} aria-label={t("AI assistant")} className="max-sm:size-10 max-sm:p-0!"><Sparkles size={16} className="text-gold" /><span className="max-sm:hidden">{t("Ask AI")}</span></Button>}
+          {canOpen(me, "/whatsapp") && <WhatsAppButton path={path} />}
+          {isTeam && me.assistant && me.user.modules.includes("assistant") && <Button data-tour="ai" variant="dark" aria-expanded={assistant} onClick={() => setAssistant(!assistant)} aria-label={t("AI assistant")} className="shrink-0 max-sm:size-10 max-sm:p-0! lg:max-xl:size-10 lg:max-xl:p-0!"><Sparkles size={16} className="text-gold" /><span className="max-sm:hidden lg:max-xl:hidden">{t("Ask AI")}</span></Button>}
           {me.user.modules.includes("clients") && <span data-tour="bell"><NoticeBell me={me} /></span>}
           <ProfileMenu me={me} onTour={() => { setMenu(false); setAssistant(false); setTour(true); }} />
         </div>
@@ -268,10 +269,25 @@ function ClockButton() {
   }
   const minutes = open ? Math.max(0, Math.floor((now - Date.parse(open.clockInAt)) / 60_000)) : 0;
   return (
-    <Button data-tour="clock" variant={open ? "dark" : "primary"} disabled={busy} onClick={toggle} title={open?.inLocation ? t("At {inLocation}", { inLocation: open.inLocation }) : undefined}>
+    <Button data-tour="clock" className="max-sm:gap-1.5 max-sm:px-3" variant={open ? "dark" : "primary"} disabled={busy} onClick={toggle} title={open?.inLocation ? t("At {inLocation}", { inLocation: open.inLocation }) : undefined}>
       {open ? <span aria-hidden className="size-2 animate-pulse rounded-full bg-leaf" /> : <MapPin size={16} />}
       {busy ? t("Locating…") : open ? <>{t("Clock out")}<span className="font-normal tabular-nums text-silk/80 max-sm:hidden">{Math.floor(minutes / 60)}:{String(minutes % 60).padStart(2, "0")}</span></> : t("Clock in")}
     </Button>
+  );
+}
+
+/** The owner's way to the QR code. Once the phone is linked it opens the chats. */
+function WhatsAppButton({ path }: { path: string }) {
+  const { data, reload } = useApi<{ linked: boolean }>("/whatsapp/link");
+  const here = path === "/whatsapp" || path.startsWith("/whatsapp/");
+  usePolling(reload, here && !data?.linked ? 4 : 60);
+  if (!data) return null;
+  const label = data.linked ? t("WhatsApp is linked") : t("Link WhatsApp");
+  return (
+    <Link href="/whatsapp" onPointerEnter={() => warm("/whatsapp")} aria-label={label} title={label} aria-current={here ? "page" : undefined} className={buttonClass("green", "relative shrink-0 max-xl:size-10 max-xl:p-0!")}>
+      <MessageCircle size={16} /><span className="max-xl:hidden">{data.linked ? "WhatsApp" : t("Link WhatsApp")}</span>
+      {data.linked && <span aria-hidden className="size-2 rounded-full bg-leaf ring-2 ring-white max-xl:absolute max-xl:end-0.5 max-xl:top-0.5" />}
+    </Link>
   );
 }
 
@@ -303,7 +319,7 @@ function ProfileMenu({ me, onTour }: { me: Me; onTour: () => void }) {
   return (
     <div ref={box} data-tour="account" className="relative" onKeyDown={(e) => e.key === "Escape" && setOpen(false)}>
       <button type="button" aria-expanded={open} aria-label={t("Your account")} onClick={() => setOpen(!open)} className="flex items-center gap-2 rounded-full p-0.5 hover:bg-gold-soft sm:pe-2">
-        <Avatar name={me.user.name} url={me.user.photoUrl} size="size-9" /><span className="max-w-32 truncate text-sm font-semibold max-md:hidden">{me.user.name}</span><ChevronDown size={15} className="max-sm:hidden" />
+        <Avatar name={me.user.name} url={me.user.photoUrl} size="size-9" /><span className="max-w-32 truncate text-sm font-semibold max-md:hidden lg:max-xl:hidden">{me.user.name}</span><ChevronDown size={15} className="max-sm:hidden" />
       </button>
       {open && (
         <div className="absolute end-0 top-full mt-3 w-64 animate-pop rounded-3xl bg-silk p-2 shadow-2xl ring-1 ring-navy/10">

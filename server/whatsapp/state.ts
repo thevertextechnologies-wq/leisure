@@ -15,29 +15,33 @@ export function mayWake(authorization: string | undefined) {
 }
 
 function address() {
-  const value = process.env.WHATSAPP_URL?.trim();
+  // Pasted by hand: often with quotes, or without https. Railway answers http only with a redirect.
+  const value = process.env.WHATSAPP_URL?.replace(/["'\s]/g, "");
   if (!value) return null;
-  const url = /^https?:\/\//.test(value) ? value : `https://${value}`;
+  const local = /^http:\/\/(localhost|[^/]+\.railway\.internal)(:|\/|$)/.test(value);
+  const url = local ? value : `https://${value.replace(/^https?:\/\//, "")}`;
   return URL.canParse(url) ? new URL(WAKE_PATH, url) : null;
 }
 async function call(method: "GET" | "POST") {
   const url = address();
-  if (!url) return false;
+  if (!url) return 0;
   const res = await fetch(url, { method, headers: { authorization: `Bearer ${pass()}` }, redirect: "error", signal: AbortSignal.timeout(6000) }).catch(() => null);
-  return res?.status === 204;
+  return res?.status ?? 0;
 }
 
 let seenAt = 0;
-/** Whether something is there that can link and send. An answer counts for a short while, as the page asks often. */
-export async function workerRunning() {
-  if (worker.wake) return true;
-  if (Date.now() - seenAt < 20_000) return true;
-  const there = await call("GET");
-  if (there) seenAt = Date.now();
-  return there;
+/** Why nothing can be linked or sent now, or null when all is well. A good answer counts for a short while, as the page asks often. */
+export async function workerProblem() {
+  if (worker.wake || Date.now() - seenAt < 20_000) return null;
+  if (!address()) return "The WhatsApp server is not connected yet. Set WHATSAPP_URL on Vercel to its Railway address, then redeploy on Vercel.";
+  const status = await call("GET");
+  if (status === 401) return "The WhatsApp server refuses the portal. AUTH_SECRET must be the same on Railway and on Vercel.";
+  if (status !== 204) return "The WhatsApp server does not answer. Check on Railway that it runs, and that WHATSAPP_URL on Vercel is exactly its address.";
+  seenAt = Date.now();
+  return null;
 }
 /** Waited for, because Vercel stops a function as soon as it has answered. */
 export async function wakeWorker() {
   if (worker.wake) worker.wake();
-  else if (!(await call("POST"))) seenAt = 0;
+  else if ((await call("POST")) !== 204) seenAt = 0;
 }

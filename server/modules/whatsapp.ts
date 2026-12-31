@@ -6,24 +6,31 @@ import { db } from "../db.js";
 import { ApiError } from "../errors.js";
 import { markRead } from "../whatsapp/messages.js";
 import { comingPayments } from "../whatsapp/reminders.js";
-import { wakeWorker, workerRunning } from "../whatsapp/state.js";
+import { wakeWorker, workerProblem } from "../whatsapp/state.js";
 import { audit } from "./audit.js";
 
 const COMING_DAYS = 8;
 
 export async function getWhatsApp({ companyId }: Session) {
-  const [link, coming, running] = await Promise.all([db.whatsAppLink.findUnique({ where: { companyId } }), comingPayments(companyId, COMING_DAYS), workerRunning()]);
+  const [link, coming, serverProblem] = await Promise.all([db.whatsAppLink.findUnique({ where: { companyId } }), comingPayments(companyId, COMING_DAYS), workerProblem()]);
   const sent = await db.whatsAppMessage.findMany({ where: { companyId, reminderKey: { in: coming.map((r) => r.key) } }, select: { reminderKey: true, delivery: true } });
   const delivery = new Map(sent.map((m) => [m.reminderKey, m.delivery]));
   return {
-    running, status: link?.status ?? "OFF", qr: link?.qr ?? null, problem: link?.problem ?? null, number: link?.number ?? null, connectedAt: link?.connectedAt ?? null,
+    serverProblem, status: link?.status ?? "OFF", qr: link?.qr ?? null, problem: link?.problem ?? null, number: link?.number ?? null, connectedAt: link?.connectedAt ?? null,
     remindersOn: link?.remindersOn ?? true, remindAt: link?.remindAt ?? "10:00",
     coming: coming.map(({ key, number, ...r }) => ({ ...r, hasNumber: number !== null, delivery: delivery.get(key) ?? null })),
   };
 }
 
+/** For the button at the top of every page: only what the database knows, without asking the WhatsApp server. */
+export async function isLinked({ companyId }: Session) {
+  const link = await db.whatsAppLink.findUnique({ where: { companyId }, select: { status: true } });
+  return { linked: link?.status === "CONNECTED" || link?.status === "RECONNECTING" };
+}
+
 const needWorker = async () => {
-  if (!(await workerRunning())) throw new ApiError(409, "The WhatsApp server cannot be reached. Check that it runs on Railway and that WHATSAPP_URL is set on Vercel.");
+  const problem = await workerProblem();
+  if (problem) throw new ApiError(409, problem);
 };
 
 export async function startLink(session: Session) {

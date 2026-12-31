@@ -1685,38 +1685,41 @@ var worker = { wake: null };
 var WAKE_PATH = "/whatsapp/wake";
 var pass = () => Buffer.from(hkdfSync2("sha256", process.env.AUTH_SECRET ?? "", "leisure-crm", "whatsapp-wake", 32)).toString("hex");
 function address() {
-  const value = process.env.WHATSAPP_URL?.trim();
+  const value = process.env.WHATSAPP_URL?.replace(/["'\s]/g, "");
   if (!value) return null;
-  const url = /^https?:\/\//.test(value) ? value : `https://${value}`;
+  const local = /^http:\/\/(localhost|[^/]+\.railway\.internal)(:|\/|$)/.test(value);
+  const url = local ? value : `https://${value.replace(/^https?:\/\//, "")}`;
   return URL.canParse(url) ? new URL(WAKE_PATH, url) : null;
 }
 async function call(method) {
   const url = address();
-  if (!url) return false;
+  if (!url) return 0;
   const res = await fetch(url, { method, headers: { authorization: `Bearer ${pass()}` }, redirect: "error", signal: AbortSignal.timeout(6e3) }).catch(() => null);
-  return res?.status === 204;
+  return res?.status ?? 0;
 }
 var seenAt = 0;
-async function workerRunning() {
-  if (worker.wake) return true;
-  if (Date.now() - seenAt < 2e4) return true;
-  const there = await call("GET");
-  if (there) seenAt = Date.now();
-  return there;
+async function workerProblem() {
+  if (worker.wake || Date.now() - seenAt < 2e4) return null;
+  if (!address()) return "The WhatsApp server is not connected yet. Set WHATSAPP_URL on Vercel to its Railway address, then redeploy on Vercel.";
+  const status2 = await call("GET");
+  if (status2 === 401) return "The WhatsApp server refuses the portal. AUTH_SECRET must be the same on Railway and on Vercel.";
+  if (status2 !== 204) return "The WhatsApp server does not answer. Check on Railway that it runs, and that WHATSAPP_URL on Vercel is exactly its address.";
+  seenAt = Date.now();
+  return null;
 }
 async function wakeWorker() {
   if (worker.wake) worker.wake();
-  else if (!await call("POST")) seenAt = 0;
+  else if (await call("POST") !== 204) seenAt = 0;
 }
 
 // server/modules/whatsapp.ts
 var COMING_DAYS = 8;
 async function getWhatsApp({ companyId }) {
-  const [link, coming, running] = await Promise.all([db.whatsAppLink.findUnique({ where: { companyId } }), comingPayments(companyId, COMING_DAYS), workerRunning()]);
+  const [link, coming, serverProblem] = await Promise.all([db.whatsAppLink.findUnique({ where: { companyId } }), comingPayments(companyId, COMING_DAYS), workerProblem()]);
   const sent = await db.whatsAppMessage.findMany({ where: { companyId, reminderKey: { in: coming.map((r) => r.key) } }, select: { reminderKey: true, delivery: true } });
   const delivery = new Map(sent.map((m) => [m.reminderKey, m.delivery]));
   return {
-    running,
+    serverProblem,
     status: link?.status ?? "OFF",
     qr: link?.qr ?? null,
     problem: link?.problem ?? null,
@@ -1727,8 +1730,13 @@ async function getWhatsApp({ companyId }) {
     coming: coming.map(({ key: key2, number, ...r }) => ({ ...r, hasNumber: number !== null, delivery: delivery.get(key2) ?? null }))
   };
 }
+async function isLinked({ companyId }) {
+  const link = await db.whatsAppLink.findUnique({ where: { companyId }, select: { status: true } });
+  return { linked: link?.status === "CONNECTED" || link?.status === "RECONNECTING" };
+}
 var needWorker = async () => {
-  if (!await workerRunning()) throw new ApiError(409, "The WhatsApp server cannot be reached. Check that it runs on Railway and that WHATSAPP_URL is set on Vercel.");
+  const problem = await workerProblem();
+  if (problem) throw new ApiError(409, problem);
 };
 async function startLink(session) {
   await needWorker();
@@ -4508,6 +4516,7 @@ var routes = [
   { method: "POST", pattern: "/clients/:id/credits", module: "payments", access: MANAGERS, handle: async ({ session, params, body: body3 }) => addCredit(session, params.id, creditInput.parse(await body3())) },
   // WhatsApp of the organization: the owner's phone, so only the owner
   { method: "GET", pattern: "/whatsapp", module: "clients", access: OWNER, handle: ({ session }) => getWhatsApp(session) },
+  { method: "GET", pattern: "/whatsapp/link", module: "clients", access: OWNER, handle: ({ session }) => isLinked(session) },
   { method: "POST", pattern: "/whatsapp/link", module: "clients", access: OWNER, handle: ({ session }) => startLink(session) },
   { method: "DELETE", pattern: "/whatsapp/link", module: "clients", access: OWNER, handle: ({ session }) => endLink(session) },
   { method: "PUT", pattern: "/whatsapp/settings", module: "clients", access: OWNER, handle: async ({ session, body: body3 }) => saveWhatsAppSettings(session, whatsAppSettingsInput.parse(await body3())) },

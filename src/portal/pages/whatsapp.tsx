@@ -11,7 +11,7 @@ import type { Me } from "../types";
 
 type Delivery = "PENDING" | "SENDING" | "SENT" | "DELIVERED" | "READ" | "FAILED";
 type State = {
-  running: boolean; status: "WAITING" | "SCAN" | "CONNECTED" | "RECONNECTING" | "STOPPING" | "OFF"; qr: string | null; problem: string | null; number: string | null; connectedAt: string | null;
+  serverProblem: string | null; status: "WAITING" | "SCAN" | "CONNECTED" | "RECONNECTING" | "STOPPING" | "OFF"; qr: string | null; problem: string | null; number: string | null; connectedAt: string | null;
   remindersOn: boolean; remindAt: string;
   coming: { client: { id: string; name: string; photoUrl: string | null }; amount: number; on: string; sendOn: string; text: string; hasNumber: boolean; delivery: Delivery | null }[];
 };
@@ -55,7 +55,7 @@ function LinkCard({ state, onChanged }: { state: State; onChanged: () => void })
       <div className="space-y-4 text-sm">
         {error && <Alert>{error}</Alert>}
         {state.problem && <Alert>{tServer(state.problem)}</Alert>}
-        {!state.running ? <Alert>{t("The WhatsApp server cannot be reached. Check that it runs on Railway and that WHATSAPP_URL is set on Vercel.")}</Alert>
+        {state.serverProblem ? <Alert>{tServer(state.serverProblem)}</Alert>
           : state.status === "OFF" ? (
             <>
               <p>{t("Scan one code with your phone. After that, clients' messages arrive here, you can answer from here or from your phone, and payment reminders go out by themselves.")}</p>

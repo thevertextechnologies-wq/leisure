@@ -48,7 +48,7 @@ test("the reminder names the client, the plan, the amount and the day", () => {
 });
 
 test("without the always-running server nothing can be linked or sent", async () => {
-  assert.equal((await get("/whatsapp")).running, false);
+  assert.match((await get("/whatsapp")).serverProblem, /Set WHATSAPP_URL/);
   assert.equal((await post("/whatsapp/link")).status, 409);
   assert.equal(await db.whatsAppLink.count(), 0);
 });
@@ -67,8 +67,17 @@ test("a portal on Vercel wakes the server on Railway, and nobody else can", asyn
   process.env.WHATSAPP_URL = "wa.example.com/";
   try {
     assert.equal((await post("/whatsapp/link")).status, 409, "another AUTH_SECRET there");
+    assert.match((await get("/whatsapp")).serverProblem, /AUTH_SECRET/);
+    answer = 404;
+    assert.match((await get("/whatsapp")).serverProblem, /does not answer/);
     answer = 204;
-    assert.equal((await get("/whatsapp")).running, true);
+    for (const pasted of ['"https://wa.example.com"', "http://wa.example.com/", " wa.example.com/ "]) {
+      process.env.WHATSAPP_URL = pasted;
+      assert.equal((await get("/whatsapp")).serverProblem, null);
+      assert.equal((await post("/whatsapp/link")).status, 200);
+      assert.equal(calls.at(-1), "POST https://wa.example.com/whatsapp/wake", pasted);
+    }
+    await db.whatsAppLink.deleteMany();
     calls.length = 0;
     assert.equal((await post("/whatsapp/link")).status, 200);
     assert.deepEqual(calls, ["POST https://wa.example.com/whatsapp/wake"]);
@@ -87,6 +96,7 @@ test("linking: asked for once, one number for one organization, the login encryp
   await post("/whatsapp/link");
   assert.equal(woken, 2);
   assert.equal((await get("/whatsapp")).status, "WAITING");
+  assert.deepEqual(await get("/whatsapp/link"), { linked: false });
   await writeKeys(gym, { creds: "very secret", "session:1": "one" });
   await writeKeys(gym, { "session:1": "two", "session:2": null });
   assert.deepEqual([...(await readKeys(gym, ["creds", "session:1", "session:2"]))].sort(), [["creds", "very secret"], ["session:1", "two"]]);
@@ -100,6 +110,7 @@ test("linking: asked for once, one number for one organization, the login encryp
   const other = await db.company.create({ data: { name: "Other", whatsApp: { create: { status: "SCAN" } } } });
   assert.match((await linked(other.id, "971500000001"))!, /another organization/);
   const state = await get("/whatsapp");
+  assert.deepEqual(await get("/whatsapp/link"), { linked: true });
   assert.deepEqual([state.status, state.number, state.qr], ["CONNECTED", "971500000001", null]);
 });
 
