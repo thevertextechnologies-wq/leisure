@@ -16,6 +16,8 @@ export type AccountInfo = { subscriptions: Period[]; payments: Payment[]; credit
 export type ClientRow = {
   id: string; name: string; email: string | null; phone: string | null; photoUrl: string | null; status: "ACTIVE" | "INACTIVE";
   joinedOn: string; hasLogin: boolean; lastLoginAt: string | null; membership: Membership; kind: Kind | null; balance: number;
+  /** Only in the list: when the oldest unpaid membership started. */
+  owedSince?: string | null;
 };
 export type ClientDetail = ClientRow & {
   gender: string | null; dateOfBirth: string | null; address: string | null; emergencyContact: string | null; notes: string | null; locationId: string | null; location: string | null; files: StoredFile[]; pictures: StoredFile[];

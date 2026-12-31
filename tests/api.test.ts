@@ -370,6 +370,9 @@ test("subscriptions by length: expiry, first payment, credit, renewal, notices",
   const detail = async () => (await call("GET", `/clients/${id}`, { cookie: owner })).data;
   let c = await detail();
   assert.deepEqual([c.kind, c.balance, c.received, c.subscriptions[0].paid, c.subscriptions[0].due, c.next], ["NEW", 20000, 10000, 10000, 20000, { on: addDays(today, 4), amount: 30000 }]);
+  // The list says since when a client owes, so an open payment can stand on its day.
+  const listed = async () => { const row = (await call("GET", "/clients", { cookie: owner })).data.find((r: any) => r.id === id); return [row.balance, row.owedSince]; };
+  assert.deepEqual(await listed(), [20000, start]);
   assert.equal(c.membership.endDate, addDays(today, 3));
 
   // The notice goes to the owner and the member, once, and says it again closer to the end.
@@ -470,6 +473,7 @@ test("subscriptions by length: expiry, first payment, credit, renewal, notices",
   await call("PUT", "/organizations/current/modules", { cookie: owner, body: { disabled: ["payments"] } });
   c = await detail();
   assert.deepEqual([c.balance, c.subscriptions[0].paid, c.payments, c.credits, c.next], [0, null, [], [], null]);
+  assert.deepEqual(await listed(), [0, null]);
   assert.equal((await call("POST", `/clients/${id}/subscriptions`, { cookie: owner, body: { months: 1, price: 1, payment: { amount: 1, method: "CASH" } } })).status, 403);
   assert.equal((await detail()).subscriptions.length, 2);
   await call("PUT", "/organizations/current/modules", { cookie: owner, body: { disabled: [] } });

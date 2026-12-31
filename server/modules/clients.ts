@@ -121,7 +121,12 @@ export async function listClients(session: Session) {
   const clients = await db.client.findMany({ where: { companyId: session.companyId }, include, orderBy: { createdAt: "desc" } });
   const today = todayIn(session.timezone);
   const withMoney = session.modules.includes("payments");
-  return clients.map((c) => ({ ...summary(c, today), balance: withMoney ? accountFor(c, today).balance : 0 }));
+  return clients.map((c) => {
+    const account = withMoney ? accountFor(c, today) : null;
+    /** The day the oldest membership that is not fully paid started. */
+    const owedSince = account && account.balance > 0 ? account.periods.find((p) => p.due > 0)?.startDate ?? null : null;
+    return { ...summary(c, today), balance: account?.balance ?? 0, owedSince };
+  });
 }
 
 /** Payments and balance, or nothing when the payments module is off. */

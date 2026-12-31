@@ -2,8 +2,17 @@ import type { Dictionary } from "../i18n";
 
 /** Texts of the portal. */
 export const texts: Dictionary = {
+  "Clients day by day": "دن کے حساب سے کلائنٹس",
+  "Press a day to see its new clients, payments and renewals.": "کسی دن کو دبائیں اور اس کے نئے کلائنٹس، ادائیگیاں اور تجدیدات دیکھیں۔",
+  "Joined on this day.": "اس دن شامل ہوئے۔",
+  "Everyone who still has to pay.": "وہ سب جنہیں ابھی ادائیگی کرنی ہے۔",
+  "Unpaid memberships that started on this day.": "اس دن شروع ہونے والی غیر ادا شدہ ممبرشپس۔",
+  "No open payment from this day.": "اس دن کی کوئی ادائیگی باقی نہیں۔",
+  "Renewal due": "تجدید ہونی ہے",
+  "Memberships ending on this day.": "اس دن ختم ہونے والی ممبرشپس۔",
+  "No membership ends in the next 7 days.": "اگلے 7 دنوں میں کوئی ممبرشپ ختم نہیں ہو رہی۔",
+  "No membership ends on this day.": "اس دن کوئی ممبرشپ ختم نہیں ہوتی۔",
   "New clients by day": "دن کے حساب سے نئے کلائنٹس",
-  "Press a day to see who joined on it.": "کسی دن کو دبائیں اور دیکھیں کہ اس دن کون شامل ہوا۔",
   "Nobody joined on this day.": "اس دن کوئی شامل نہیں ہوا۔",
   "Previous day": "پچھلا دن",
   "Next day": "اگلا دن",

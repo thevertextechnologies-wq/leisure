@@ -3127,7 +3127,11 @@ async function listClients(session) {
   const clients = await db.client.findMany({ where: { companyId: session.companyId }, include: include2, orderBy: { createdAt: "desc" } });
   const today = todayIn(session.timezone);
   const withMoney = session.modules.includes("payments");
-  return clients.map((c) => ({ ...summary(c, today), balance: withMoney ? accountFor(c, today).balance : 0 }));
+  return clients.map((c) => {
+    const account = withMoney ? accountFor(c, today) : null;
+    const owedSince = account && account.balance > 0 ? account.periods.find((p) => p.due > 0)?.startDate ?? null : null;
+    return { ...summary(c, today), balance: account?.balance ?? 0, owedSince };
+  });
 }
 async function money2(session, client) {
   const account = accountFor(client, todayIn(session.timezone));
