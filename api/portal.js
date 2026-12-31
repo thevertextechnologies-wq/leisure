@@ -1735,14 +1735,19 @@ async function isLinked({ companyId }) {
   return { linked: link?.status === "CONNECTED" || link?.status === "RECONNECTING" };
 }
 var SENT_DAYS = 3;
-async function listSent({ companyId }) {
+async function sentFrom(companyIds) {
   const rows = await db.whatsAppMessage.findMany({
-    where: { companyId, fromClient: false, delivery: { in: ["SENT", "DELIVERED", "READ", "FAILED"] }, at: { gte: new Date(Date.now() - SENT_DAYS * 864e5) } },
+    where: { companyId: { in: companyIds }, fromClient: false, delivery: { in: ["SENT", "DELIVERED", "READ", "FAILED"] }, at: { gte: new Date(Date.now() - SENT_DAYS * 864e5) } },
     select: { id: true, body: true, media: true, delivery: true, reminderKey: true, at: true, client: { select: { id: true, name: true, photoUrl: true } } },
     orderBy: [{ at: "desc" }, { id: "desc" }],
     take: 60
   });
-  return { companyId, messages: rows.map(({ body: body3, delivery, reminderKey, ...m }) => ({ ...m, body: body3.slice(0, 300), reminder: reminderKey !== null, failed: delivery === "FAILED" })) };
+  return rows.map(({ body: body3, delivery, reminderKey, ...m }) => ({ ...m, body: body3.slice(0, 300), reminder: reminderKey !== null, failed: delivery === "FAILED" }));
+}
+var listSent = async ({ companyId }) => ({ companyId, messages: await sentFrom([companyId]) });
+async function listSentEverywhere({ userId }) {
+  const own = await db.organizationMember.findMany({ where: { userId, isActive: true, role: "OWNER", company: { NOT: { disabledModules: { has: "clients" } } } }, select: { companyId: true } });
+  return { userId, messages: await sentFrom(own.map((m) => m.companyId)) };
 }
 var needWorker = async () => {
   const problem = await workerProblem();
@@ -4527,6 +4532,7 @@ var routes = [
   // WhatsApp of the organization: the owner's phone, so only the owner
   { method: "GET", pattern: "/whatsapp", module: "clients", access: OWNER, handle: ({ session }) => getWhatsApp(session) },
   { method: "GET", pattern: "/whatsapp/sent", module: "clients", access: OWNER, handle: ({ session }) => listSent(session) },
+  { method: "GET", pattern: "/whatsapp/sent/everywhere", access: OWNER, handle: ({ session }) => listSentEverywhere(session) },
   { method: "GET", pattern: "/whatsapp/link", module: "clients", access: OWNER, handle: ({ session }) => isLinked(session) },
   { method: "POST", pattern: "/whatsapp/link", module: "clients", access: OWNER, handle: ({ session }) => startLink(session) },
   { method: "DELETE", pattern: "/whatsapp/link", module: "clients", access: OWNER, handle: ({ session }) => endLink(session) },

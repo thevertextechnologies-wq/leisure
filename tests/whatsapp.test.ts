@@ -162,6 +162,21 @@ test("what the owner writes goes out before the reminders, and each message once
   assert.equal((await db.whatsAppMessage.findUniqueOrThrow({ where: { id: first.id } })).delivery, "READ");
   const { companyId, messages } = await get("/whatsapp/sent");
   assert.deepEqual([companyId, messages.map((m: any) => [m.id, m.reminder, m.failed, m.client.name])], [gym, [[first.id, false, false, "Zara Ahmed"]]], "only what went out");
+
+  // The phone hears of all organizations of the owner, and of nobody else's.
+  const [mine, foreign] = await Promise.all(["Second", "Foreign"].map((name) => db.company.create({ data: { name } })));
+  const { userId } = await db.organizationMember.findFirstOrThrow({ where: { companyId: gym, role: "OWNER" } });
+  const membership = await db.organizationMember.create({ data: { companyId: mine.id, userId, role: "OWNER" } });
+  for (const { id, name } of [mine, foreign]) {
+    const someone = await db.client.create({ data: { companyId: id, name, joinedOn: toDate(today) } });
+    await db.whatsAppMessage.create({ data: { companyId: id, clientId: someone.id, fromClient: false, body: "Hi", delivery: "SENT", at: new Date() } });
+  }
+  const everywhere = async () => (await get("/whatsapp/sent/everywhere")).messages.map((m: any) => m.client.name).sort();
+  assert.deepEqual(await everywhere(), ["Second", "Zara Ahmed"]);
+  assert.equal((await get("/whatsapp/sent")).messages.length, 1);
+  await db.organizationMember.update({ where: { id: membership.id }, data: { role: "MANAGER" } });
+  assert.deepEqual(await everywhere(), ["Zara Ahmed"], "only as the owner");
+  await db.company.deleteMany({ where: { id: { in: [mine.id, foreign.id] } } });
   assert.equal((await nextMessage(gym))!.reminder, true);
   // A day later "tomorrow" is wrong, so it no longer goes out.
   await db.$executeRaw`UPDATE "WhatsAppMessage" SET "reminderKey" = "clientId" || ':' || ${today} WHERE "reminderKey" IS NOT NULL`;

@@ -30,13 +30,19 @@ export async function isLinked({ companyId }: Session) {
 
 const SENT_DAYS = 3;
 /** What went out to clients lately, for the notifications of the owner's app. The app has no chats: those are on the website. */
-export async function listSent({ companyId }: Session) {
+async function sentFrom(companyIds: string[]) {
   const rows = await db.whatsAppMessage.findMany({
-    where: { companyId, fromClient: false, delivery: { in: ["SENT", "DELIVERED", "READ", "FAILED"] }, at: { gte: new Date(Date.now() - SENT_DAYS * 86_400_000) } },
+    where: { companyId: { in: companyIds }, fromClient: false, delivery: { in: ["SENT", "DELIVERED", "READ", "FAILED"] }, at: { gte: new Date(Date.now() - SENT_DAYS * 86_400_000) } },
     select: { id: true, body: true, media: true, delivery: true, reminderKey: true, at: true, client: { select: { id: true, name: true, photoUrl: true } } },
     orderBy: [{ at: "desc" }, { id: "desc" }], take: 60,
   });
-  return { companyId, messages: rows.map(({ body, delivery, reminderKey, ...m }) => ({ ...m, body: body.slice(0, 300), reminder: reminderKey !== null, failed: delivery === "FAILED" })) };
+  return rows.map(({ body, delivery, reminderKey, ...m }) => ({ ...m, body: body.slice(0, 300), reminder: reminderKey !== null, failed: delivery === "FAILED" }));
+}
+export const listSent = async ({ companyId }: Session) => ({ companyId, messages: await sentFrom([companyId]) });
+/** The same from every organization this person owns: the phone tells it whichever of them is open. */
+export async function listSentEverywhere({ userId }: Session) {
+  const own = await db.organizationMember.findMany({ where: { userId, isActive: true, role: "OWNER", company: { NOT: { disabledModules: { has: "clients" } } } }, select: { companyId: true } });
+  return { userId, messages: await sentFrom(own.map((m) => m.companyId)) };
 }
 
 const needWorker = async () => {

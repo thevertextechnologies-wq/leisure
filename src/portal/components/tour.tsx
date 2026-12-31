@@ -148,7 +148,8 @@ export function Tour({ me, onClose }: { me: Me; onClose: () => void }) {
   const move = (by: number) => setIndex((i) => Math.min(steps.length, Math.max(-1, i + by)));
   const open = (href: string) => { onClose(); navigate(href); };
 
-  useEffect(() => {
+  // Before the card is measured below: a closed dialog has no size.
+  useLayoutEffect(() => {
     if (!dialog.current?.open) dialog.current?.showModal();
     localStorage.setItem(seenKey(me), "1");
   }, [me]);
