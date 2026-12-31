@@ -28,6 +28,17 @@ export async function isLinked({ companyId }: Session) {
   return { linked: link?.status === "CONNECTED" || link?.status === "RECONNECTING" };
 }
 
+const SENT_DAYS = 3;
+/** What went out to clients lately, for the notifications of the owner's app. The app has no chats: those are on the website. */
+export async function listSent({ companyId }: Session) {
+  const rows = await db.whatsAppMessage.findMany({
+    where: { companyId, fromClient: false, delivery: { in: ["SENT", "DELIVERED", "READ", "FAILED"] }, at: { gte: new Date(Date.now() - SENT_DAYS * 86_400_000) } },
+    select: { id: true, body: true, media: true, delivery: true, reminderKey: true, at: true, client: { select: { id: true, name: true, photoUrl: true } } },
+    orderBy: [{ at: "desc" }, { id: "desc" }], take: 60,
+  });
+  return { companyId, messages: rows.map(({ body, delivery, reminderKey, ...m }) => ({ ...m, body: body.slice(0, 300), reminder: reminderKey !== null, failed: delivery === "FAILED" })) };
+}
+
 const needWorker = async () => {
   const problem = await workerProblem();
   if (problem) throw new ApiError(409, problem);

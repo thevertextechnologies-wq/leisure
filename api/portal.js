@@ -1734,6 +1734,16 @@ async function isLinked({ companyId }) {
   const link = await db.whatsAppLink.findUnique({ where: { companyId }, select: { status: true } });
   return { linked: link?.status === "CONNECTED" || link?.status === "RECONNECTING" };
 }
+var SENT_DAYS = 3;
+async function listSent({ companyId }) {
+  const rows = await db.whatsAppMessage.findMany({
+    where: { companyId, fromClient: false, delivery: { in: ["SENT", "DELIVERED", "READ", "FAILED"] }, at: { gte: new Date(Date.now() - SENT_DAYS * 864e5) } },
+    select: { id: true, body: true, media: true, delivery: true, reminderKey: true, at: true, client: { select: { id: true, name: true, photoUrl: true } } },
+    orderBy: [{ at: "desc" }, { id: "desc" }],
+    take: 60
+  });
+  return { companyId, messages: rows.map(({ body: body3, delivery, reminderKey, ...m }) => ({ ...m, body: body3.slice(0, 300), reminder: reminderKey !== null, failed: delivery === "FAILED" })) };
+}
 var needWorker = async () => {
   const problem = await workerProblem();
   if (problem) throw new ApiError(409, problem);
@@ -4516,6 +4526,7 @@ var routes = [
   { method: "POST", pattern: "/clients/:id/credits", module: "payments", access: MANAGERS, handle: async ({ session, params, body: body3 }) => addCredit(session, params.id, creditInput.parse(await body3())) },
   // WhatsApp of the organization: the owner's phone, so only the owner
   { method: "GET", pattern: "/whatsapp", module: "clients", access: OWNER, handle: ({ session }) => getWhatsApp(session) },
+  { method: "GET", pattern: "/whatsapp/sent", module: "clients", access: OWNER, handle: ({ session }) => listSent(session) },
   { method: "GET", pattern: "/whatsapp/link", module: "clients", access: OWNER, handle: ({ session }) => isLinked(session) },
   { method: "POST", pattern: "/whatsapp/link", module: "clients", access: OWNER, handle: ({ session }) => startLink(session) },
   { method: "DELETE", pattern: "/whatsapp/link", module: "clients", access: OWNER, handle: ({ session }) => endLink(session) },

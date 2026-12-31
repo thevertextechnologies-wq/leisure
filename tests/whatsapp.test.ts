@@ -160,6 +160,8 @@ test("what the owner writes goes out before the reminders, and each message once
   await saveDelivery(gym, "WA1", "READ");
   await saveDelivery(gym, "WA1", "DELIVERED");
   assert.equal((await db.whatsAppMessage.findUniqueOrThrow({ where: { id: first.id } })).delivery, "READ");
+  const { companyId, messages } = await get("/whatsapp/sent");
+  assert.deepEqual([companyId, messages.map((m: any) => [m.id, m.reminder, m.failed, m.client.name])], [gym, [[first.id, false, false, "Zara Ahmed"]]], "only what went out");
   assert.equal((await nextMessage(gym))!.reminder, true);
   // A day later "tomorrow" is wrong, so it no longer goes out.
   await db.$executeRaw`UPDATE "WhatsAppMessage" SET "reminderKey" = "clientId" || ':' || ${today} WHERE "reminderKey" IS NOT NULL`;

@@ -4,6 +4,7 @@ import { paymentMethods, subscriptionTerms, termName } from "../../../shared/con
 import { addDays, daysBetween, periodEnd } from "../../../shared/dates";
 import { useApi } from "../api";
 import { t } from "../i18n";
+import { inApp } from "../native";
 import type { Me, Membership, Period, Plan } from "../types";
 import { DateInput } from "./calendar";
 import { buttonClass, day, Field, Input, minor, money, planLabel, Select, today } from "./ui";
@@ -113,7 +114,7 @@ export function timeLeft(endDate: string, timezone: string) {
 export function RemindButton({ me, name, phone, membership, due, compact }: { me: Me; name: string; phone: string | null; membership?: Pick<Membership, "endDate">; /** Money still open: the message is about that. */ due?: number; compact?: boolean }) {
   const digits = (phone ?? "").replace(/[^\d+]/g, "").replace(/^(\+|00)/, "");
   const endDate = membership?.endDate ?? null;
-  if (digits.length < 7 || !(due || endDate)) return null;
+  if (inApp || digits.length < 7 || !(due || endDate)) return null;
   const number = digits.startsWith("0") ? `${me.user.currency === "PKR" ? "92" : "971"}${digits.slice(1)}` : digits;
   const values = { name: name.split(" ")[0], companyName: me.user.companyName, date: day(endDate), amount: minor(due ?? 0, me.user.currency) };
   const text = due || !endDate ? t("Hello {name}, {amount} is left to pay for your membership at {companyName}. Please pay at the front desk.", values)

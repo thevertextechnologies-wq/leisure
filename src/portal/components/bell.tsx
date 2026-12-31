@@ -1,13 +1,45 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Bell } from "lucide-react";
-import { api, useApi } from "../api";
+import { api, useApi, usePolling } from "../api";
 import { t } from "../i18n";
+import { inApp } from "../native";
 import { Link } from "../router";
 import type { Me } from "../types";
 import { RemindButton, timeLeft } from "./subscription";
-import { Avatar, cn, day, Empty, minor, toast } from "./ui";
+import { Avatar, cn, dateTime, day, Empty, minor, toast } from "./ui";
 
 type Notice = { id: string; kind: "EXPIRING" | "EXPIRED" | "NEW_CLIENT" | "RENEWED" | "DUE"; endDate: string | null; amount: number | null; at: string; read: boolean; client: { id: string; name: string; photoUrl: string | null; phone: string | null } };
+
+/** In the owner's app: a WhatsApp message that went out to a client. */
+type Sent = { id: string; body: string; media: string | null; reminder: boolean; failed: boolean; at: string; client: { id: string; name: string; photoUrl: string | null } };
+const sentSentence = ({ client: { name }, reminder, failed }: Sent) => failed ? t("The WhatsApp message to {name} was not sent.", { name }) : reminder ? t("A payment reminder went to {name} on WhatsApp.", { name }) : t("A WhatsApp message went to {name}.", { name });
+const SEEN = "leisure.sentSeen";
+function seenBefore(): string[] | null {
+  try { return JSON.parse(localStorage.getItem(SEEN) ?? "null"); } catch { return null; }
+}
+/** What was sent lately and what of it is new on this phone. Anywhere but in the app it asks nothing. */
+function useSent(me: Me) {
+  const on = inApp && me.user.role === "OWNER" && me.user.modules.includes("clients");
+  const [sent, setSent] = useState<Sent[]>([]);
+  const [seen, setSeen] = useState(seenBefore);
+  const load = useCallback(() => {
+    if (on) api<{ messages: Sent[] }>("GET", "/whatsapp/sent").then(({ messages }) => setSent((old) => (JSON.stringify(old) === JSON.stringify(messages) ? old : messages)), () => {});
+  }, [on]);
+  useEffect(load, [load]);
+  usePolling(load, on ? 30 : 0, true);
+  const said = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    if (!sent.length) return;
+    if (said.current) sent.filter((m) => !said.current!.has(m.id)).slice(0, 2).forEach((m) => toast(sentSentence(m), false, "news"));
+    said.current = new Set([...(said.current ?? []), ...sent.map((m) => m.id)]);
+  }, [sent]);
+  const markSeen = () => {
+    const ids = sent.map((m) => m.id);
+    setSeen(ids);
+    try { localStorage.setItem(SEEN, JSON.stringify(ids)); } catch { /* then they count as new again next time */ }
+  };
+  return { sent, isNew: (id: string) => !seen?.includes(id), markSeen };
+}
 
 /** True once per browser session. */
 function firstLook() {
@@ -47,11 +79,13 @@ export function NoticeBell({ me }: { me: Me }) {
     return () => document.removeEventListener("pointerdown", close);
   }, [open]);
   const own = me.user.role === "CLIENT";
-  const unread = data?.unread ?? 0;
+  const { sent, isNew, markSeen } = useSent(me);
+  const unread = (data?.unread ?? 0) + sent.filter((m) => isNew(m.id)).length;
   const toggle = () => {
     // Read once the list was looked at: the marks stay while it is open.
     if (open || !unread) reload();
     else void api("POST", "/notices/read").catch(() => {});
+    if (open) markSeen();
     setOpen(!open);
   };
   return (
@@ -62,7 +96,19 @@ export function NoticeBell({ me }: { me: Me }) {
       {open && (
         <div role="dialog" aria-label={t("Notifications")} className="absolute end-0 top-full z-30 mt-3 max-h-[70dvh] w-96 max-w-full animate-pop overflow-y-auto rounded-3xl bg-silk p-3 shadow-2xl ring-1 ring-navy/10 sm:max-w-none">
           <h2 className="px-2 pb-2 pt-1 font-semibold">{t("Notifications")}</h2>
-          {!data?.notices.length ? <Empty>{t("No notifications.")}</Empty> : (
+          {sent.length > 0 && (
+            <ul aria-label="WhatsApp" className="mb-1 space-y-1">
+              {sent.slice(0, 10).map((m) => (
+                <li key={m.id} className={cn("rounded-2xl p-2", isNew(m.id) && "bg-gold-soft")}>
+                  <Link href={`/clients/${m.client.id}`} onClick={() => { markSeen(); setOpen(false); }} className="flex min-w-0 items-center gap-3">
+                    <Avatar name={m.client.name} url={m.client.photoUrl} size="size-9" />
+                    <span className="min-w-0 flex-1 text-sm"><span className={cn("block break-words font-medium", m.failed && "text-red-700")}>{sentSentence(m)}</span>{m.body && <span dir="auto" className="line-clamp-2 text-xs text-muted">{m.body}</span>}<span className="block text-xs text-muted">{dateTime(m.at, me.user.timezone)}</span></span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+          {!data?.notices.length ? !sent.length && <Empty>{t("No notifications.")}</Empty> : (
             <ul className="space-y-1">
               {data.notices.map((n) => {
                 const ending = n.kind === "EXPIRING" || n.kind === "EXPIRED";

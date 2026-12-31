@@ -49,6 +49,8 @@ const navigation: { title: string; items: NavItem[] }[] = [
 ];
 
 export const canOpen = (me: Me, path: string) => {
+  // WhatsApp is on the website only. The app just tells in the bell what was sent.
+  if (inApp && (path === "/whatsapp" || path.startsWith("/whatsapp/"))) return false;
   const item = navigation.flatMap((g) => g.items).find((i) => path === i.href || path.startsWith(`${i.href}/`));
   return !!item && item.roles.includes(me.user.role) && (!item.module || me.user.modules.includes(item.module));
 };
@@ -280,8 +282,7 @@ function WhatsAppButton({ path }: { path: string }) {
   const { data, reload } = useApi<{ linked: boolean }>("/whatsapp/link", { every: 0 });
   const here = path === "/whatsapp" || path.startsWith("/whatsapp/");
   usePolling(reload, here && !data?.linked ? 4 : 60, true);
-  // The app shows the chats; linking is done on the website.
-  if (!data || (inApp && !data.linked)) return null;
+  if (!data) return null;
   const label = data.linked ? t("WhatsApp is linked") : t("Link WhatsApp");
   return (
     <Link href="/whatsapp" onPointerEnter={() => warm("/whatsapp")} aria-label={label} title={label} aria-current={here ? "page" : undefined} className={buttonClass("green", "relative shrink-0 max-xl:size-10 max-xl:p-0!")}>
