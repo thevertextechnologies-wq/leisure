@@ -2,6 +2,7 @@ import type { Dictionary } from "../i18n";
 
 /** Texts of the portal. */
 export const texts: Dictionary = {
+  "Their {n} payments ({amount}) and receipts are deleted too, and no longer count in your income and reports.": "ان کی {n} ادائیگیاں ({amount}) اور رسیدیں بھی حذف ہو جائیں گی، اور آپ کی آمدنی اور رپورٹس میں شمار نہیں ہوں گی۔",
   "Clients day by day": "دن کے حساب سے کلائنٹس",
   "Press a day to see its new clients, payments and renewals.": "کسی دن کو دبائیں اور اس کے نئے کلائنٹس، ادائیگیاں اور تجدیدات دیکھیں۔",
   "Joined on this day.": "اس دن شامل ہوئے۔",
@@ -1451,7 +1452,7 @@ export const messages: Dictionary = {
   "This board has no lists yet": "اس بورڈ میں ابھی کوئی فہرست نہیں",
   "This class can't be booked any more": "یہ کلاس اب بُک نہیں ہو سکتی",
   "This class is full": "یہ کلاس بھر چکی ہے",
-  "This client has payment records, which must be kept. Set them to inactive instead.": "اس کلائنٹ کی ادائیگیوں کا ریکارڈ رکھنا ضروری ہے۔ حذف کی بجائے غیر فعال کریں۔",
+  "This client has payments. Only the owner can delete them, or set them to inactive instead.": "اس کلائنٹ کی ادائیگیاں موجود ہیں۔ صرف مالک اسے حذف کر سکتا ہے، یا اسے غیر فعال کر دیں۔",
   "This email is already used by another login": "یہ ای میل کسی اور لاگ ان میں استعمال ہو رہا ہے",
   "This is a ladies-only class. If your profile is wrong, ask the front desk to correct it.": "یہ کلاس صرف خواتین کے لیے ہے۔ پروفائل غلط ہو تو فرنٹ ڈیسک سے درست کروائیں۔",
   "This is still being saved. Please wait a moment.": "یہ ابھی محفوظ ہو رہا ہے۔ تھوڑا انتظار کریں۔",

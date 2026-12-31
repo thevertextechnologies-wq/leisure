@@ -225,13 +225,24 @@ test("payments: VAT, receipt numbers, balance, void, privacy", async () => {
   assert.equal((await call("DELETE", `/payments/${first.data.id}`, { cookie: owner })).status, 404);
   list = (await call("GET", "/payments", { cookie: owner })).data;
   assert.equal(list.owing.find((o: any) => o.id === a).balance, 31500);
-  assert.equal((await call("DELETE", `/clients/${a}`, { cookie: owner })).status, 409);
+  // Only the owner deletes a client with payments.
+  const gymId = (await db.client.findUniqueOrThrow({ where: { id: b } })).companyId;
+  await db.organizationMember.updateMany({ where: { companyId: gymId, role: "OWNER" }, data: { role: "MANAGER" } });
+  assert.equal((await call("DELETE", `/clients/${b}`, { cookie: owner })).status, 403);
+  await db.organizationMember.updateMany({ where: { companyId: gymId, role: "MANAGER" }, data: { role: "OWNER" } });
+  assert.equal(await db.payment.count({ where: { clientId: b } }), 2);
   assert.equal((await call("PUT", "/organizations/current", { cookie: owner, body: { name: "Gym", country: "PK" } })).status, 409);
 
   const reports = (await call("GET", "/reports", { cookie: owner })).data;
   assert.equal(reports.months.length, 6);
   assert.equal(reports.months.at(-1).month, today.slice(0, 7));
   assert.equal(reports.months.at(-1).amount, 11500);
+
+  // The payments go with the client: the others stay, the totals drop, and the activity log says what was deleted.
+  assert.equal((await call("DELETE", `/clients/${b}`, { cookie: owner })).status, 200);
+  assert.deepEqual([await db.client.count({ where: { id: b } }), await db.payment.count({ where: { clientId: b } }), await db.payment.count({ where: { clientId: a } })], [0, 0, 1]);
+  assert.equal((await call("GET", "/reports", { cookie: owner })).data.months.at(-1).amount, 0);
+  assert.match((await db.auditLog.findFirstOrThrow({ where: { action: "client.delete", entityId: b } })).detail!, /with payments #2 AED \d+\.50, #3 AED \d+\.50$/);
 });
 
 test("classes: timezone, booking rules, last place", async () => {

@@ -342,17 +342,19 @@ export async function updateClient(session: Session, id: string, input: z.infer<
     .catch(emailTaken);
 }
 
+/** With payments only the owner may, and the payments go too: they then count in no total. The activity log keeps what was deleted. */
 export async function deleteClient(session: Session, id: string) {
   const deleted = await db.$transaction(async (tx) => {
     const client = await tx.client.findFirst({ where: { id, companyId: session.companyId }, include: { files: true } });
     if (!client) throw new ApiError(404, "Client not found");
-    if (await tx.payment.count({ where: { clientId: id } })) {
-      throw new ApiError(409, "This client has payment records, which must be kept. Set them to inactive instead.");
-    }
+    const payments = await tx.payment.findMany({ where: { clientId: id, companyId: session.companyId }, select: { number: true, amount: true, currency: true, voidedAt: true }, orderBy: { number: "asc" } });
+    if (payments.length && session.role !== "OWNER") throw new ApiError(403, "This client has payments. Only the owner can delete them, or set them to inactive instead.");
+    await tx.payment.deleteMany({ where: { clientId: id, companyId: session.companyId } });
     const attachments = await tx.attachment.findMany({ where: { ticketMessage: { ticket: { clientId: id } } }, select: { publicId: true } });
     await tx.client.delete({ where: { id } });
     const loginPhoto = client.userId && (await removeLogin(tx, session, client.userId));
-    await audit(tx, session, "client.delete", id, client.name);
+    const gone = payments.map((p) => `#${p.number} ${p.currency} ${(p.amount / 100).toFixed(2)}${p.voidedAt ? " (cancelled)" : ""}`).join(", ");
+    await audit(tx, session, "client.delete", id, gone ? `${client.name}, with payments ${gone}` : client.name);
     return { images: [client.photoPublicId, loginPhoto || null], files: [...client.files, ...attachments] };
   });
   await Promise.all([...deleted.images.map(removeImage), removeFiles(deleted.files)]);

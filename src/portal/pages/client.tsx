@@ -176,7 +176,7 @@ export function ClientPage({ me, id, onCredentials }: { me: Me; id: string; onCr
       {open === "credit" && <CreditModal me={me} client={client} onClose={close} onSaved={savedPaid} />}
       {open === "login" && <LoginModal client={client} onClose={close} onSaved={(c) => { saved(); onCredentials(c); }} />}
       {open === "delete" && (
-        <ConfirmModal title={t("Delete client")} done={t("Client deleted")} confirmLabel={t("Delete permanently")} onClose={close} message={<>{t("This permanently deletes {name}, their membership history and their login here. To keep the history, set them to inactive instead.", { name: client.name })}</>}
+        <ConfirmModal title={t("Delete client")} done={t("Client deleted")} confirmLabel={t("Delete permanently")} onClose={close} message={<>{t("This permanently deletes {name}, their membership history and their login here. To keep the history, set them to inactive instead.", { name: client.name })}{client.payments.length > 0 && me.user.role === "OWNER" && <b className="mt-3 block font-semibold text-red-800">{t("Their {n} payments ({amount}) and receipts are deleted too, and no longer count in your income and reports.", { n: client.payments.length, amount: minor(client.received, me.user.currency) })}</b>}</>}
           onConfirm={async () => { await api("DELETE", `/clients/${id}`); navigate("/clients", true); }} />
       )}
       {open === "plan" && <WithTrainers onClose={close}>{(trainers) => <PlanModal me={me} client={{ ...client, trainerId: client.trainer?.id ?? null }} trainers={withTrainer(trainers, client.trainer)} onClose={close} onSaved={saved} />}</WithTrainers>}
