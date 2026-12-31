@@ -59,7 +59,6 @@ function LinkCard({ state, onChanged }: { state: State; onChanged: () => void })
           : state.status === "OFF" ? (
             <>
               <p>{t("Scan one code with your phone. After that, clients' messages arrive here, you can answer from here or from your phone, and payment reminders go out by themselves.")}</p>
-              <p className="flex gap-2 rounded-2xl bg-gold-soft px-3.5 py-2.5 text-gold-dark"><TriangleAlert size={16} className="mt-0.5 shrink-0" />{t("This is not WhatsApp's official way for businesses, so WhatsApp may block a number. A separate number for the gym is safer than your private one.")}</p>
               <Button variant="primary" disabled={busy} onClick={() => change("POST")}><MessageCircle size={16} /> {t("Show the QR code")}</Button>
             </>
           ) : state.status === "STOPPING" ? <p role="status">{t("Ending the link…")}</p> : (

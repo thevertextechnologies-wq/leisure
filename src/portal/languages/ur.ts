@@ -69,7 +69,6 @@ export const texts: Dictionary = {
   "The code is coming…": "کوڈ آ رہا ہے…",
   "The phone is connecting again. What you write now is sent as soon as it is back.": "فون دوبارہ جڑ رہا ہے۔ جو آپ ابھی لکھیں گے، جڑتے ہی چلا جائے گا۔",
   "This client has no mobile number that WhatsApp can use. Add it in their profile.": "اس کلائنٹ کا کوئی موبائل نمبر نہیں جو واٹس ایپ پر چلے۔ اس کی پروفائل میں شامل کریں۔",
-  "This is not WhatsApp's official way for businesses, so WhatsApp may block a number. A separate number for the gym is safer than your private one.": "یہ کاروبار کے لیے واٹس ایپ کا سرکاری طریقہ نہیں، اس لیے واٹس ایپ نمبر بلاک کر سکتا ہے۔ جم کا الگ نمبر آپ کے ذاتی نمبر سے زیادہ محفوظ ہے۔",
   "Unlink": "لنک ختم کریں",
   "Unlink WhatsApp": "واٹس ایپ کا لنک ختم کریں",
   "Unlinked WhatsApp": "واٹس ایپ کا لنک ختم کیا",
