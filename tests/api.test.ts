@@ -373,6 +373,15 @@ test("subscriptions by length: expiry, first payment, credit, renewal, notices",
   assert.equal(c.membership.endDate, addDays(today, 3));
 
   // The notice goes to the owner and the member, once, and says it again closer to the end.
+  // New clients count on the day they joined, in the last 7 days with today at the end.
+  const week = async () => { const { counts, joined } = (await call("GET", "/dashboard", { cookie: owner })).data.clients; return { today: counts.newToday, days: joined.map((d: any) => d.day), last: joined[6].count, before: joined[4].count }; };
+  const was = await week();
+  assert.deepEqual([was.days[0], was.days[6], was.today], [addDays(today, -6), today, was.last]);
+  await db.client.update({ where: { id }, data: { joinedOn: new Date(today) } });
+  assert.equal((await week()).today, was.today + 1);
+  await db.client.update({ where: { id }, data: { joinedOn: new Date(addDays(today, -2)) } });
+  assert.deepEqual([(await week()).today, (await week()).before], [was.today, was.before + 1]);
+  await db.client.update({ where: { id }, data: { joinedOn: new Date(start) } });
   const nadia = (await signIn("nadia@test.local", "welcome123")).cookie!;
   await call("POST", "/auth/change-password", { cookie: nadia, body: { currentPassword: "welcome123", newPassword: "nadiapass1" } });
   const bell = async (cookie: string) => (await call("GET", "/notices", { cookie })).data;

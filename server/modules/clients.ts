@@ -190,9 +190,12 @@ export async function getClientStats(session: Session) {
       expired: inState("EXPIRED").length,
       upcoming: inState("UPCOMING").length,
       none: inState("NONE").length,
+      newToday: clients.filter((c) => c.joinedOn === today).length,
       newThisMonth: clients.filter((c) => c.joinedOn.startsWith(month)).length,
       renewedThisMonth: clients.filter((c) => c.kind === "RENEWAL" && c.lastSignUp && dayIn(c.lastSignUp, session.timezone).startsWith(month)).length,
     },
+    /** How many joined on each of the last 7 days, today included. */
+    joined: Array.from({ length: 7 }, (_, i) => addDays(today, i - 6)).map((day) => ({ day, count: clients.filter((c) => c.joinedOn === day).length })),
     expiring: inState("EXPIRING").sort(byEnd).slice(0, 8),
     expired: inState("EXPIRED").sort(byEnd).reverse().slice(0, 8),
     /** Running memberships per plan, the most used first. */

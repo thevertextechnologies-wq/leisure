@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { daysBetween } from "../../../shared/dates";
 import { locale, t } from "../i18n";
 import type { ClientDetail, ClientRow, Me } from "../types";
-import { ClientMonths } from "./client-months";
+import { ClientDays, ClientMonths } from "./client-months";
 import { asParts, chartColors, Columns, Donut, Hint, PieTile, stateColors, TrendLine } from "./charts";
 import { Card, cn, day, minor, planLabel, today, type Tone, usePhone } from "./ui";
 
@@ -51,6 +51,7 @@ export function ClientsGraphs({ me, clients }: { me: Me; clients: ClientRow[] })
         ? <Graph quarter title={t("Clients with money to pay")} hint={t("Who has paid everything, and who has not.")} icon={<Wallet size={16} />} tone="red"><Donut parts={[{ label: t("Nothing to pay"), value: active.length - owing, color: stateColors.good }, { label: t("Money to pay"), value: owing, color: stateColors.bad }]} total={t("Active clients")} empty={t("Add your first client to get started.")} /></Graph>
         : <Graph quarter title={t("New and renewed")} hint={t("First membership, or came back for more.")} icon={<TrendingUp size={16} />} tone="blue"><Donut parts={[{ label: t("New clients"), value: count((c) => c.kind === "NEW"), color: chartColors[0] }, { label: t("Renewed"), value: count((c) => c.kind === "RENEWAL"), color: chartColors[1] }]} total={t("Clients")} empty={t("No running memberships.")} /></Graph>}
       <Graph quarter title={t("Clients by month")} hint={t("In which month your clients joined.")} icon={<CalendarDays size={16} />} tone="blue"><Donut parts={[...latest, ...(earlier ? [{ label: t("Earlier"), value: earlier, color: stateColors.none }] : [])]} total={t("All clients")} empty={t("Add your first client to get started.")} /></Graph>
+      <ClientDays clients={clients} now={now} />
       <ClientMonths clients={clients} now={now} />
       <Graph full title={t("Memberships ending per month")} hint={t("How many must renew in each month.")} icon={<CalendarX size={16} />} tone="red"><Columns label={t("Memberships ending per month")} series={[{ name: t("Memberships"), color: stateColors.soon }]} rows={perMonth(sixMonths(now, 0), (m) => [count((c) => !!c.membership.endDate?.startsWith(m) && c.membership.endDate >= now)])} /></Graph>
     </div>

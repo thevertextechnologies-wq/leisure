@@ -22,7 +22,7 @@ type Dashboard = {
   /** Only in a store. */
   store: Store | null;
   at: string;
-  clients: { counts: { clients: number; running: number; expiring: number; expired: number; upcoming: number; none: number; newThisMonth: number; renewedThisMonth: number }; expiring: ClientRow[]; plans: { name: string; count: number }[]; ending: PerDay } | null;
+  clients: { counts: { clients: number; running: number; expiring: number; expired: number; upcoming: number; none: number; newToday: number; newThisMonth: number; renewedThisMonth: number }; expiring: ClientRow[]; plans: { name: string; count: number }[]; ending: PerDay; joined: PerDay } | null;
   visits: { today: number; trend: PerDay; places: { name: string; count: number }[]; hours: number[] } | null;
   income: { month: number; previous: number } | null;
   /** Everything received so far, and what memberships still owe. */
@@ -96,7 +96,7 @@ export function DashboardPage({ me, onAddClient }: { me: Me; onAddClient: () => 
       {action && <p className="mt-auto pt-2 text-center text-xs">{action}</p>}
     </PieTile>
   );
-  const perDay = (rows: PerDay, name: string, color: string) => <Columns label={name} series={[{ name, color }]} rows={rows.map((d) => ({ label: shortDay(d.day), title: weekday(d.day), values: [d.count] }))} />;
+  const perDay = (rows: PerDay, name: string, color: string) => <Columns numbers label={name} series={[{ name, color }]} rows={rows.map((d) => ({ label: shortDay(d.day), title: weekday(d.day), values: [d.count] }))} />;
   const inMoney = (n: number) => `${currency} ${n.toLocaleString("en-US")}`;
   const itemName = (p: Item) => [p.name, p.size, p.sku].filter(Boolean).join(", ");
   // The hours the gym is usually open, and any other hour somebody came.
@@ -125,6 +125,7 @@ export function DashboardPage({ me, onAddClient }: { me: Me; onAddClient: () => 
       store && wide(t("Running out"), t("The products with the fewest pieces left."), <PackageX size={16} />, "red", !store.running.length ? <Empty>{store.products ? t("Every product has enough pieces.") : t("No products yet. Add the first one with its type, SKU and quantity.")}</Empty> : <Bars rows={store.running.map((p) => ({ id: p.id, name: itemName(p), value: p.quantity }))} color={stateColors.soon} />, <More href="/products">{t("Products")}</More>),
     ] },
     { title: t("Clients"), graphs: [
+      clients && wide(t("New clients in the last 7 days"), t("How many joined on each day."), <UserPlus size={16} />, "gold", perDay(clients.joined, t("New clients"), chartColors[0]), <More href="/clients">{t("Clients")}</More>),
       growth && wide(t("New clients and renewals"), t("Who joined for the first time, and who came back for more."), <TrendingUp size={16} />, "dark", <Columns label={t("New clients and renewals")} series={[{ name: t("New clients"), color: chartColors[0] }, { name: t("Renewals"), color: chartColors[1] }]} rows={growth.months.map((m) => ({ label: monthLabel(m.month), title: monthLabel(m.month, "numeric"), values: [m.joined, m.renewed] }))} />),
       clients && wide(t("Memberships ending in the next 7 days"), t("How many end on each day. Call them to renew."), <CalendarX size={16} />, "red", perDay(clients.ending, t("Memberships"), stateColors.soon), <More href="/clients">{t("Clients")}</More>),
     ] },
@@ -162,6 +163,7 @@ export function DashboardPage({ me, onAddClient }: { me: Me; onAddClient: () => 
     sales && t("Sold today: {n} pieces for {amount}.", { n: sales.today.units, amount: `${currency} ${cash(sales.today.amount)}` }),
     sales && t("Sold this month: {n} pieces for {amount}.", { n: sales.month.units, amount: `${currency} ${cash(sales.month.amount)}` }),
     store && t("In stock: {n} pieces of {n2} products.", { n: store.units.toLocaleString("en-US"), n2: store.products }),
+    clients && t("New clients today: {n}.", { n: clients.counts.newToday }),
     clients && t("{n} of {total} clients have a running membership.", { n: clients.counts.running, total: clients.counts.clients }),
     !!clients?.counts.expiring && t("Ending within 7 days: {n}.", { n: clients.counts.expiring }),
     !!clients?.counts.expired && t("Expired: {n}.", { n: clients.counts.expired }),

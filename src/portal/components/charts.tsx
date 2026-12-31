@@ -154,9 +154,9 @@ function roundStep(peak: number) {
 }
 const short = (n: number) => n.toLocaleString("en-US", { notation: n >= 10_000 ? "compact" : "standard" });
 
-/** Columns side by side, or on top of each other. `title` is the full name for the tooltip. With `onPick` they can be pressed and show their number. */
-export function Columns({ label, rows, series, stacked, format = (n) => n.toLocaleString("en-US"), height = 230, picked, onPick }: {
-  picked?: number; onPick?: (row: number) => void;
+/** Columns side by side, or on top of each other. `title` is the full name for the tooltip. With `onPick` they can be pressed. `numbers` stand above them. */
+export function Columns({ label, rows, series, stacked, format = (n) => n.toLocaleString("en-US"), height = 230, picked, onPick, numbers = !!onPick }: {
+  numbers?: boolean; picked?: number; onPick?: (row: number) => void;
   label: string; rows: { label: string; title?: string; values: number[] }[]; series: { name: string; color: string }[]; stacked?: boolean; format?: (n: number) => string; height?: number;
 }) {
   const box = useRef<HTMLDivElement>(null);
@@ -167,7 +167,7 @@ export function Columns({ label, rows, series, stacked, format = (n) => n.toLoca
     observer.observe(box.current!);
     return () => observer.disconnect();
   }, []);
-  const pad = { top: onPick ? 24 : 12, right: 6, bottom: 26, left: 40 };
+  const pad = { top: numbers ? 24 : 12, right: 6, bottom: 26, left: 40 };
   const reach = (values: number[]) => (stacked ? values.reduce((a, b) => a + b, 0) : Math.max(...values));
   const step = roundStep(Math.max(0, ...rows.map((r) => reach(r.values))));
   const y = (v: number) => pad.top + (1 - v / (step * 4)) * (height - pad.top - pad.bottom);
@@ -210,7 +210,7 @@ export function Columns({ label, rows, series, stacked, format = (n) => n.toLoca
                   if (stacked) base += v;
                   return <path key={n} d={column(x, from, Math.min(from - 1, y(stacked ? base : v)), !stacked || n === last)} fill={series[n].color} />;
                 })}
-                {onPick && reach(r.values) > 0 && <text x={middle(i)} y={y(reach(r.values)) - 6} textAnchor="middle" className="fill-ink text-xs font-semibold tabular-nums">{format(reach(r.values))}</text>}
+                {numbers && reach(r.values) > 0 && <text x={middle(i)} y={y(reach(r.values)) - 6} textAnchor="middle" className="fill-ink text-xs font-semibold tabular-nums">{format(reach(r.values))}</text>}
                 {(picked === undefined ? i % every === 0 : (i - picked) % every === 0) && <text x={middle(i)} y={height - 8} textAnchor="middle" className="fill-muted text-xs">{r.label.length > 12 ? `${r.label.slice(0, 11)}…` : r.label}</text>}
                 <rect x={middle(i) - band / 2} y={0} width={band} height={height} fill="transparent" tabIndex={0} role={onPick ? "button" : "img"} aria-pressed={onPick && picked === i} onClick={() => onPick?.(i)} onKeyDown={(e) => { if (onPick && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); onPick(i); } }} aria-label={`${r.title ?? r.label}: ${series.map((s, n) => `${s.name} ${format(r.values[n])}`).join(", ")}`} className={onPick ? "cursor-pointer outline-none focus-visible:stroke-gold" : "outline-none"} onPointerEnter={() => setActive(i)} onPointerDown={() => setActive(i)} onFocus={() => setActive(i)} onBlur={() => setActive(null)} />
               </g>

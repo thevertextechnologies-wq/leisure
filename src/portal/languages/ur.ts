@@ -2,6 +2,15 @@ import type { Dictionary } from "../i18n";
 
 /** Texts of the portal. */
 export const texts: Dictionary = {
+  "New clients by day": "دن کے حساب سے نئے کلائنٹس",
+  "Press a day to see who joined on it.": "کسی دن کو دبائیں اور دیکھیں کہ اس دن کون شامل ہوا۔",
+  "Nobody joined on this day.": "اس دن کوئی شامل نہیں ہوا۔",
+  "Previous day": "پچھلا دن",
+  "Next day": "اگلا دن",
+  "Last 7 days": "پچھلے 7 دن",
+  "New clients in the last 7 days": "پچھلے 7 دنوں کے نئے کلائنٹس",
+  "How many joined on each day.": "ہر دن کتنے شامل ہوئے۔",
+  "New clients today: {n}.": "آج کے نئے کلائنٹس: {n}۔",
   ", internal note": "، اندرونی نوٹ",
   "({n} of {n2})": "({n2} میں سے {n})",
   "1 new client": "1 نیا کلائنٹ",
