@@ -33,6 +33,7 @@ function usedTexts() {
   for (const m of config.moduleList) if ("storeDescription" in m) texts.add(m.storeDescription);
   [...config.productTypes, ...config.storeTicketCategories].forEach((x) => texts.add(x));
   config.ticketCategories.forEach((x) => texts.add(x));
+  config.inquirySources.forEach((x) => texts.add(x));
   Object.values(config.countries).forEach((c) => texts.add(c.label));
   return texts;
 }

@@ -6,7 +6,7 @@ import { Backdrop, canOpen, screenData, Shell } from "./components/Shell";
 import { setBusiness } from "./business";
 import { setCalendarZone } from "./components/calendar";
 import { setTypist } from "./components/suggest";
-import { Button, Loading, PageLoading, Skeleton } from "./components/ui";
+import { Button, Loading, PageLoading, Skeleton, toast } from "./components/ui";
 import { FirstPasswordPage, LoginPage, SettingsPage } from "./pages/account";
 import type { Credentials } from "./pages/client-forms";
 import { navigate, usePath } from "./router";
@@ -50,6 +50,7 @@ const AddClientModal = screen(clientFormsFile, "AddClientModal");
 const CredentialsModal = screen(clientFormsFile, "CredentialsModal");
 const dashboardFile = () => import("./pages/dashboard");
 const DashboardPage = screen(dashboardFile, "DashboardPage");
+const InquiriesPage = screen(() => import("./pages/inquiries"), "InquiriesPage");
 const ownerFile = () => import("./pages/owner");
 const ClientsPage = screen(ownerFile, "ClientsPage");
 const PlansPage = screen(ownerFile, "PlansPage");
@@ -120,7 +121,7 @@ const Starting = () => (
 
 function Portal({ me, reload }: { me: Me; reload: () => void }) {
   const path = usePath();
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState<boolean | { name: string; phone: string | null; inquiryId: string }>(false);
   const [credentials, setCredentials] = useState<Credentials | null>(null);
   const isClient = me.user.role === "CLIENT";
   const home = isClient ? "/membership" : "/dashboard";
@@ -138,6 +139,7 @@ function Portal({ me, reload }: { me: Me; reload: () => void }) {
     dashboard: () => <DashboardPage me={me} onAddClient={() => setAdding(true)} />,
     membership: () => <MyMembershipPage me={me} />,
     clients: () => id ? <ClientPage key={id} me={me} id={id} onCredentials={setCredentials} /> : <ClientsPage me={me} onAdd={() => setAdding(true)} />,
+    inquiries: () => <InquiriesPage me={me} onAddClient={setAdding} />,
     checkins: () => <CheckInsPage me={me} />,
     training: () => <TrainingPage me={me} />,
     classes: () => isClient ? <MyClassesPage me={me} /> : <ClassesPage me={me} />,
@@ -165,7 +167,7 @@ function Portal({ me, reload }: { me: Me; reload: () => void }) {
       <Suspense fallback={<PageLoading />}>{page}</Suspense>
       {!page && (path !== "/" && <div className="py-16 text-center"><h1 className="text-xl font-bold">{t("Page not found")}</h1><Button className="mt-4" onClick={() => navigate(home)}>{t("Go to the start page")}</Button></div>)}
       <Suspense>
-      {adding && <AddClientModal me={me} onClose={() => setAdding(false)} onCreated={(clientId, c, paymentId) => { setAdding(false); setCredentials(c); navigate(paymentId ? `/payments/${paymentId}` : `/clients/${clientId}`); }} />}
+      {adding && <AddClientModal me={me} start={adding === true ? null : adding} onClose={() => setAdding(false)} onCreated={(clientId, c, paymentId) => { if (adding !== true) void api("PUT", `/inquiries/${adding.inquiryId}/status`, { status: "JOINED" }).catch((e) => toast(errorText(e), true)); setAdding(false); setCredentials(c); navigate(paymentId ? `/payments/${paymentId}` : `/clients/${clientId}`); }} />}
       {credentials && <CredentialsModal credentials={credentials} onClose={() => setCredentials(null)} />}
       </Suspense>
     </Shell>

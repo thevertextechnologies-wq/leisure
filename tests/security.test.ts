@@ -89,6 +89,7 @@ test("ids of another organization open nothing and change nothing", async () => 
   const room = await db.chatRoom.create({ data: { companyId, kind: "GROUP", name: "Rival room", members: { create: { userId: them.id } } } });
   const payment = await db.payment.create({ data: { companyId, clientId: client.id, number: 1, amount: 100, vat: 0, currency: "AED", method: "CASH", description: "x", paidOn: toDate("2026-01-01") } });
   const note = await db.announcement.create({ data: { companyId, title: "Rival news", body: "x" } });
+  const inquiry = await db.inquiry.create({ data: { companyId, name: "Rival Inquiry", source: "Walk-in", askedOn: toDate("2026-01-01"), byName: "x" } });
   const session = await db.trainingSession.create({ data: { companyId, clientId: client.id, title: "Rival session", startsAt: new Date(), durationMinutes: 60 } });
   const attendance = await db.attendance.create({ data: { companyId, userId: them.id, personName: "Rival", clockInAt: new Date() } });
   const visit = await db.checkIn.create({ data: { companyId, clientId: client.id } });
@@ -97,17 +98,17 @@ test("ids of another organization open nothing and change nothing", async () => 
   await db.whatsAppMessage.create({ data: { companyId, clientId: client.id, fromClient: true, body: "Rival secret" } });
   const ids: Record<string, string> = {
     clients: client.id, plans: plan.id, locations: location.id, staff: staff.id, classes: lesson.id, tickets: ticket.id, boards: board.id, lists: board.lists[0].id, cards: card.id,
-    chat: room.id, payments: payment.id, announcements: note.id, training: session.id, attendance: attendance.id, checkins: visit.id, attachments: file.id, pictures: file.id, products: product.id, whatsapp: client.id,
+    chat: room.id, payments: payment.id, announcements: note.id, training: session.id, attendance: attendance.id, checkins: visit.id, attachments: file.id, pictures: file.id, products: product.id, whatsapp: client.id, inquiries: inquiry.id,
   };
   // Complete, valid bodies: only the organization may be the reason for the refusal.
   const body = JSON.stringify({
-    name: "Hacked", title: "Hacked", subject: "Hacked", body: "Hacked", details: "", status: "RESOLVED", priority: "LOW", price: 1, durationMonths: 1, latitude: 25, longitude: 55, radiusM: 100, role: "TRAINER", password: "welcome123",
+    source: "Walk-in", name: "Hacked", title: "Hacked", subject: "Hacked", body: "Hacked", details: "", status: "RESOLVED", priority: "LOW", price: 1, durationMonths: 1, latitude: 25, longitude: 55, radiusM: 100, role: "TRAINER", password: "welcome123",
     listId: board.lists[0].id, planId: plan.id, clientId: client.id, assigneeIds: [], checklist: [], userIds: [us.MANAGER.id], day: "2026-01-01", time: "10:00", durationMinutes: 60, clockIn: "10:00", goal: "Hacked", isActive: true, type: "Hacked", sku: "HACKED", kind: "SOLD", quantity: 1,
   });
   const snapshot = async () => JSON.stringify(await Promise.all([
     db.client.findMany({ where: { companyId } }), db.membershipPlan.findMany({ where: { companyId } }), db.location.findMany({ where: { companyId } }), db.staff.findMany({ where: { companyId } }), db.gymClass.findMany({ where: { companyId }, include: { bookings: true } }),
     db.ticket.findMany({ where: { companyId }, include: { messages: true } }), db.board.findMany({ where: { companyId }, include: { lists: { include: { cards: { include: { comments: true, assignees: true, attachments: true } } } } } }),
-    db.whatsAppMessage.findMany({ where: { companyId } }), db.chatRoom.findMany({ where: { companyId }, include: { members: true, messages: true } }), db.payment.findMany({ where: { companyId } }), db.announcement.findMany({ where: { companyId } }), db.trainingSession.findMany({ where: { companyId } }),
+    db.inquiry.findMany({ where: { companyId } }), db.whatsAppMessage.findMany({ where: { companyId } }), db.chatRoom.findMany({ where: { companyId }, include: { members: true, messages: true } }), db.payment.findMany({ where: { companyId } }), db.announcement.findMany({ where: { companyId } }), db.trainingSession.findMany({ where: { companyId } }),
     db.attendance.findMany({ where: { companyId } }), db.checkIn.findMany({ where: { companyId } }), db.subscription.findMany({ where: { companyId } }), db.organizationMember.findMany({ where: { companyId } }), db.product.findMany({ where: { companyId }, include: { movements: true } }),
   ]));
   const before = await snapshot();

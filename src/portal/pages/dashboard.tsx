@@ -1,5 +1,5 @@
 import { Fragment, type ReactNode } from "react";
-import { AlertTriangle, Boxes, CalendarDays, CalendarX, Clock, CreditCard, Dumbbell, HeartPulse, Info, KanbanSquare, MapPin, PackageX, ScanLine, Shirt, ShoppingCart, Ticket, TrendingUp, Trophy, UserPlus, Users, Wallet } from "lucide-react";
+import { AlertTriangle, Boxes, CalendarDays, CalendarX, Clock, CreditCard, Dumbbell, HeartPulse, Info, KanbanSquare, MapPin, MessageCircleQuestion, PackageX, ScanLine, Shirt, ShoppingCart, Ticket, TrendingUp, Trophy, UserPlus, Users, Wallet } from "lucide-react";
 import { DESK, MANAGERS, paymentMethods } from "../../../shared/config";
 import { useApi } from "../api";
 import { typeName } from "../business";
@@ -23,6 +23,7 @@ type Dashboard = {
   store: Store | null;
   at: string;
   clients: { counts: { clients: number; running: number; expiring: number; expired: number; upcoming: number; none: number; newToday: number; newThisMonth: number; renewedThisMonth: number }; expiring: ClientRow[]; plans: { name: string; count: number }[]; ending: PerDay; joined: PerDay } | null;
+  inquiries: { today: number; open: number; days: PerDay; latest: { id: string; name: string; phone: string | null; interest: string | null }[] } | null;
   visits: { today: number; trend: PerDay; places: { name: string; count: number }[]; hours: number[] } | null;
   income: { month: number; previous: number } | null;
   /** Everything received so far, and what memberships still owe. */
@@ -74,7 +75,7 @@ export function DashboardPage({ me, onAddClient }: { me: Me; onAddClient: () => 
   const { data, error } = useApi<Dashboard>("/dashboard");
   if (!data) return <PageLoading error={error} />;
   const { timezone, currency } = me.user;
-  const { clients, visits, income, money, growth, classes, sessionDays, trainers, myClients, tasks, tickets, staff, onDuty, alerts, store } = data;
+  const { clients, visits, income, money, growth, classes, sessionDays, trainers, myClients, tasks, tickets, staff, onDuty, alerts, store, inquiries } = data;
   const sales = store?.sales;
   const isTrainer = me.user.role === "TRAINER";
   const now = new Date();
@@ -126,6 +127,11 @@ export function DashboardPage({ me, onAddClient }: { me: Me; onAddClient: () => 
     ] },
     { title: t("Clients"), graphs: [
       clients && wide(t("New clients in the last 7 days"), t("How many joined on each day."), <UserPlus size={16} />, "gold", perDay(clients.joined, t("New clients"), chartColors[0]), <More href="/clients">{t("Clients")}</More>),
+      inquiries && wide(t("Inquiries in the last 7 days"), t("How many people asked on each day."), <MessageCircleQuestion size={16} />, "blue", <>
+        {perDay(inquiries.days, t("Inquiries"), chartColors[1])}
+        <p className="mt-3 text-sm font-semibold">{t("Asked today")}: {inquiries.today}</p>
+        {inquiries.latest.length > 0 && <ul className="mt-1 divide-y divide-line text-sm">{inquiries.latest.map((i) => <li key={i.id} className="flex flex-wrap justify-between gap-x-4 py-2"><b className="min-w-0 break-words font-medium">{i.name}</b><span className="min-w-0 break-words text-muted">{i.phone ? <span dir="ltr">{i.phone}</span> : i.interest}</span></li>)}</ul>}
+      </>, <More href="/inquiries">{t("Inquiries")}</More>),
       growth && wide(t("New clients and renewals"), t("Who joined for the first time, and who came back for more."), <TrendingUp size={16} />, "dark", <Columns label={t("New clients and renewals")} series={[{ name: t("New clients"), color: chartColors[0] }, { name: t("Renewals"), color: chartColors[1] }]} rows={growth.months.map((m) => ({ label: monthLabel(m.month), title: monthLabel(m.month, "numeric"), values: [m.joined, m.renewed] }))} />),
       clients && wide(t("Memberships ending in the next 7 days"), t("How many end on each day. Call them to renew."), <CalendarX size={16} />, "red", perDay(clients.ending, t("Memberships"), stateColors.soon), <More href="/clients">{t("Clients")}</More>),
     ] },
@@ -164,6 +170,7 @@ export function DashboardPage({ me, onAddClient }: { me: Me; onAddClient: () => 
     sales && t("Sold this month: {n} pieces for {amount}.", { n: sales.month.units, amount: `${currency} ${cash(sales.month.amount)}` }),
     store && t("In stock: {n} pieces of {n2} products.", { n: store.units.toLocaleString("en-US"), n2: store.products }),
     clients && t("New clients today: {n}.", { n: clients.counts.newToday }),
+    inquiries && t("Inquiries today: {n}.", { n: inquiries.today }),
     clients && t("{n} of {total} clients have a running membership.", { n: clients.counts.running, total: clients.counts.clients }),
     !!clients?.counts.expiring && t("Ending within 7 days: {n}.", { n: clients.counts.expiring }),
     !!clients?.counts.expired && t("Expired: {n}.", { n: clients.counts.expired }),
@@ -193,6 +200,7 @@ export function DashboardPage({ me, onAddClient }: { me: Me; onAddClient: () => 
           {clients && (
             <div className="flex flex-wrap gap-2">
               <Button variant="primary" onClick={onAddClient}><UserPlus size={16} /> {t("Add client")}</Button>
+              {inquiries && <Link href="/inquiries" className={buttonClass("plain", "text-ink")}><MessageCircleQuestion size={16} /> {t("Inquiries")}</Link>}
               {visits && <Link href="/checkins" className={buttonClass("plain", "text-ink")}><ScanLine size={16} /> {t("Check in")}</Link>}
             </div>
           )}

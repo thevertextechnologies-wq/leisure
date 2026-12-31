@@ -12,6 +12,7 @@ import * as locations from "./modules/locations.js";
 import * as checkins from "./modules/checkins.js";
 import * as classes from "./modules/classes.js";
 import * as clients from "./modules/clients.js";
+import * as inquiries from "./modules/inquiries.js";
 import * as announcements from "./modules/announcements.js";
 import { openAttachment } from "./modules/attachments.js";
 import * as boards from "./modules/boards.js";
@@ -156,6 +157,11 @@ export const routes: Route[] = [
   { method: "GET", pattern: "/clients/:id", module: "clients", access: DESK, handle: ({ session, params }) => clients.getClient(session, params.id) },
   { method: "PUT", pattern: "/clients/:id", module: "clients", access: DESK, handle: async ({ session, params, body }) => clients.updateClient(session, params.id, clients.updateClientInput.parse(await body())) },
   { method: "DELETE", pattern: "/clients/:id", module: "clients", access: MANAGERS, handle: ({ session, params }) => clients.deleteClient(session, params.id) },
+  { method: "GET", pattern: "/inquiries", module: "clients", access: DESK, handle: ({ session }) => inquiries.listInquiries(session) },
+  { method: "POST", pattern: "/inquiries", module: "clients", access: DESK, handle: async ({ session, body }) => inquiries.saveInquiry(session, null, inquiries.inquiryInput.parse(await body())) },
+  { method: "PUT", pattern: "/inquiries/:id", module: "clients", access: DESK, handle: async ({ session, params, body }) => inquiries.saveInquiry(session, params.id, inquiries.inquiryInput.parse(await body())) },
+  { method: "PUT", pattern: "/inquiries/:id/status", module: "clients", access: DESK, handle: async ({ session, params, body }) => inquiries.setInquiryStatus(session, params.id, inquiries.inquiryStatusInput.parse(await body()).status) },
+  { method: "DELETE", pattern: "/inquiries/:id", module: "clients", access: DESK, handle: ({ session, params }) => inquiries.deleteInquiry(session, params.id) },
   { method: "POST", pattern: "/clients/:id/login", module: "clients", access: DESK, handle: async ({ session, params, body }) => clients.setClientLogin(session, params.id, clients.clientLoginInput.parse(await body()).password) },
   { method: "POST", pattern: "/clients/:id/subscriptions", module: "clients", access: DESK, handle: async ({ session, params, body }) => clients.addSubscription(session, params.id, clients.subscriptionInput.parse(await body())) },
   { method: "DELETE", pattern: "/clients/:id/subscriptions/:subscriptionId", module: "clients", access: MANAGERS, handle: ({ session, params }) => clients.deleteSubscription(session, params.id, params.subscriptionId) },

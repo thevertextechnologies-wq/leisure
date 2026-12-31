@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Activity, BarChart3, Building2, CalendarDays, ChevronDown, Clock, Compass, CreditCard, Dumbbell, IdCard, KanbanSquare, LayoutDashboard, Languages, LogOut, MapPin, Megaphone, Menu, MessageCircle, MessagesSquare, Plus, ScanLine, Settings, Sparkles, Tags, TicketCheck, UserCog, Users, Pencil, Package } from "lucide-react";
+import { Activity, BarChart3, Building2, CalendarDays, ChevronDown, Clock, Compass, CreditCard, Dumbbell, IdCard, KanbanSquare, LayoutDashboard, Languages, LogOut, MapPin, Megaphone, Menu, MessageCircle, MessageCircleQuestion, MessagesSquare, Plus, ScanLine, Settings, Sparkles, Tags, TicketCheck, UserCog, Users, Pencil, Package } from "lucide-react";
 import { appName, businessKinds, COACHES, countries, DESK, MANAGERS, MONEY, REPORTS, TEAM, type BusinessKind, type ModuleKey, type Role } from "../../../shared/config";
 import { api, errorText, prefetch, useApi, usePolling } from "../api";
 import { isStore, roleName } from "../business";
@@ -26,6 +26,7 @@ const navigation: { title: string; items: NavItem[] }[] = [
   ] },
   { title: t("Clients"), items: [
     { href: "/clients", label: t("Clients"), icon: Users, roles: DESK, module: "clients" },
+    { href: "/inquiries", label: t("Inquiries"), icon: MessageCircleQuestion, roles: DESK, module: "clients" },
     { href: "/checkins", label: t("Check-ins"), icon: ScanLine, roles: DESK, module: "checkins" },
     { href: "/training", label: t("Training"), icon: Dumbbell, roles: COACHES, module: "training" },
     { href: "/classes", label: t("Classes"), icon: CalendarDays, roles: [...COACHES, "CLIENT"], module: "classes" },
@@ -57,7 +58,7 @@ export const canOpen = (me: Me, path: string) => {
 
 /** What a screen loads first, so its menu item can start loading it early. */
 const firstRequests: Record<string, string> = {
-  "/": "/dashboard", "/dashboard": "/dashboard", "/membership": "/my/membership", "/clients": "/clients", "/checkins": "/clients", "/plans": "/plans", "/products": "/products", "/payments": "/payments", "/boards": "/boards",
+  "/": "/dashboard", "/dashboard": "/dashboard", "/membership": "/my/membership", "/clients": "/clients", "/inquiries": "/inquiries", "/checkins": "/clients", "/plans": "/plans", "/products": "/products", "/payments": "/payments", "/boards": "/boards",
   "/chat": "/chat", "/tickets": "/tickets", "/announcements": "/announcements", "/attendance": "/my/attendance", "/staff": "/staff", "/reports": "/reports", "/whatsapp": "/whatsapp",
 };
 export const screenData = (path: string): string | undefined => firstRequests[path];

@@ -62,6 +62,9 @@ export const storeJobs: { title: string; role: keyof typeof storeRoles }[] = [
   { title: "Photographer", role: "STAFF" },
 ];
 
+/** How somebody asked about a membership. */
+export const inquirySources = ["Walk-in", "Phone call", "WhatsApp", "Instagram", "Facebook", "Website", "Friend or member", "Other"] as const;
+
 export const moduleList = [
   { key: "payments", label: "Payments", description: "Record payments, print receipts and see who owes money." },
   { key: "checkins", label: "Check-ins", description: "Record visits at the front desk." },

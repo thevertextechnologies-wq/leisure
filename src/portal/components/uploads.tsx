@@ -72,9 +72,9 @@ function useAction(onChanged: () => void) {
 }
 
 /** Takes a picture with the camera of this phone or computer. Where the page can't use it, the phone's own camera app opens. */
-function CameraModal({ thing, onClose, onTake }: { /** Not a person: the camera at the back. */ thing?: boolean; onClose: () => void; onTake: (file: File) => void }) {
+export function CameraModal({ thing, other, onClose, onTake }: { /** Somebody else: starts with the camera at the back. */ other?: boolean; /** Not a person: the camera at the back. */ thing?: boolean; onClose: () => void; onTake: (file: File) => void }) {
   const video = useRef<HTMLVideoElement>(null);
-  const [front, setFront] = useState(!thing);
+  const [front, setFront] = useState(!thing && !other);
   const [several, setSeveral] = useState(false);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState("");
@@ -137,7 +137,7 @@ function CameraModal({ thing, onClose, onTake }: { /** Not a person: the camera 
   );
 }
 
-export function ImageUpload({ label, thing, name, url, path, fit, onChanged }: { label: "photo" | "logo"; thing?: boolean; name: string; url: string | null; path: string; fit?: "fill" | "fit"; onChanged: () => void }) {
+export function ImageUpload({ label, thing, other, name, url, path, fit, onChanged }: { label: "photo" | "logo"; thing?: boolean; other?: boolean; name: string; url: string | null; path: string; fit?: "fill" | "fit"; onChanged: () => void }) {
   const { busy, error, run } = useAction(onChanged);
   const [camera, setCamera] = useState(false);
   const save = (file: File) => run(async () => api("PUT", path, await shrinkImage(file)), label === "photo" ? t("Photo saved") : t("Logo saved"));
@@ -150,7 +150,7 @@ export function ImageUpload({ label, thing, name, url, path, fit, onChanged }: {
         {url && <Button variant="danger" disabled={busy} onClick={() => run(() => api("DELETE", path), label === "photo" ? t("Photo removed") : t("Logo removed"))}>{t("Remove")}</Button>}
       </div>
       {error && <div className="mt-3"><Alert>{error}</Alert></div>}
-      {camera && <CameraModal thing={thing} onClose={() => setCamera(false)} onTake={(file) => { setCamera(false); void save(file); }} />}
+      {camera && <CameraModal thing={thing} other={other} onClose={() => setCamera(false)} onTake={(file) => { setCamera(false); void save(file); }} />}
     </div>
   );
 }

@@ -9,6 +9,7 @@ import { unreadMessages } from "./chat.js";
 import { listClasses } from "./classes.js";
 import { getClientStats } from "./clients.js";
 import { addDays, dayIn, toDate, todayIn, zonedTime } from "./dates.js";
+import { getInquiries } from "./inquiries.js";
 import { listPayments } from "./payments.js";
 import { getStore } from "./products.js";
 import { getGrowth } from "./reports.js";
@@ -72,7 +73,7 @@ export async function getDashboard(session: Session) {
   const isManager = MANAGERS.includes(role);
 
   const week = when(COACHES.includes(role) && modules.includes("training"), () => listTraining(session, today));
-  const [clients, visits, income, money, classes, training, cards, waiting, urgent, documents, onDuty, unread, locations, store] = await Promise.all([
+  const [clients, visits, income, money, classes, training, cards, waiting, urgent, documents, onDuty, unread, locations, store, inquiries] = await Promise.all([
     when(isDesk && withClients, () => getClientStats(session)),
     when(isDesk && modules.includes("checkins"), () => getVisits(session, today)),
     when(REPORTS.includes(role) && modules.includes("payments"), () => getIncome(session, today)),
@@ -93,6 +94,7 @@ export async function getDashboard(session: Session) {
     when(modules.includes("chat"), () => unreadMessages(session)),
     when(role === "OWNER" && (modules.includes("attendance") || modules.includes("checkins")), () => db.location.count({ where: { companyId } })),
     when(modules.includes("products"), () => getStore(session)),
+    when(isDesk && withClients, () => getInquiries(session)),
   ]);
 
   const plan = await week;
@@ -123,7 +125,7 @@ export async function getDashboard(session: Session) {
   alert(clients?.counts.expiring, "medium", (n) => `${plural(n, "membership")} ending within 7 days`, "Call them to renew", "/clients");
   alert(unread, "info", (n) => plural(n, "unread message"), "From your team", "/chat");
 
-  return { clients, visits, income, money, classes, training, cards, onDuty, alerts, myClients, sessionDays, trainers, store };
+  return { clients, visits, income, money, classes, training, cards, onDuty, alerts, myClients, sessionDays, trainers, store, inquiries };
 }
 
 /** The dashboard with the numbers that only the graphs of the Command Centre need. */

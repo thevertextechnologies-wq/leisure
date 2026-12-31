@@ -86,6 +86,7 @@ model Company {
   notices       Notice[]
   whatsApp      WhatsAppLink?
   whatsAppChats WhatsAppMessage[]
+  inquiries     Inquiry[]
 }
 
 /// A sign-in account. What it may do in each organization is on OrganizationMember.
@@ -313,6 +314,33 @@ model CreditEntry {
 
   @@index([clientId, createdAt])
   @@index([companyId])
+}
+
+enum InquiryStatus {
+  OPEN
+  JOINED
+  LOST
+}
+
+/// Somebody who asked about a membership and is not a client yet.
+model Inquiry {
+  id        String        @id @default(cuid())
+  companyId String
+  company   Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name      String
+  phone     String?
+  /// One of inquirySources: how they asked.
+  source    String
+  /// What they asked about, in their own words.
+  interest  String?
+  notes     String?
+  askedOn   DateTime      @db.Date
+  status    InquiryStatus @default(OPEN)
+  /// Who entered it. Kept as text, so it stays when the person leaves.
+  byName    String
+  createdAt DateTime      @default(now())
+
+  @@index([companyId, askedOn])
 }
 
 enum NoticeKind {

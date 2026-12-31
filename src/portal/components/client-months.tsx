@@ -7,11 +7,14 @@ import type { ClientRow } from "../types";
 import { chartColors, Columns, Hint } from "./charts";
 import { Avatar, Badge, Card, cn, day, Empty, minor, planLabel, weekday } from "./ui";
 
-const named = (month: string, style: "short" | "long", year?: "numeric") => new Date(`${month}-01T00:00:00Z`).toLocaleDateString(locale, { month: style, year, timeZone: "UTC" });
+export const named = (month: string, style: "short" | "long", year?: "numeric") => new Date(`${month}-01T00:00:00Z`).toLocaleDateString(locale, { month: style, year, timeZone: "UTC" });
 /** The month such as "2026-12" that is `by` months away. */
-const step = (month: string, by: number) => new Date(Date.UTC(+month.slice(0, 4), +month.slice(5) - 1 + by, 1)).toISOString().slice(0, 7);
+export const step = (month: string, by: number) => new Date(Date.UTC(+month.slice(0, 4), +month.slice(5) - 1 + by, 1)).toISOString().slice(0, 7);
 
-function Pager({ text, before, after, back, next, onBack, onNext }: { text: string; before: string; after: string; back: boolean; next: boolean; onBack: () => void; onNext: () => void }) {
+/** All days of a month such as "2026-12". */
+export const monthDays = (month: string) => Array.from({ length: new Date(Date.UTC(+month.slice(0, 4), +month.slice(5), 0)).getUTCDate() }, (_, i) => `${month}-${String(i + 1).padStart(2, "0")}`);
+
+export function Pager({ text, before, after, back, next, onBack, onNext }: { text: string; before: string; after: string; back: boolean; next: boolean; onBack: () => void; onNext: () => void }) {
   const button = "grid size-10 shrink-0 place-items-center rounded-full transition hover:bg-gold-soft disabled:opacity-30 disabled:hover:bg-transparent";
   return (
     <div className="flex items-center justify-between gap-1">
@@ -71,7 +74,7 @@ export function ClientDays({ clients, now, currency }: { clients: ClientRow[]; /
   const [first, last] = [all[0], all[all.length - 1]];
   const count = (d: string) => joined.get(d)?.length ?? 0;
   const month = picked.slice(0, 7);
-  const days = Array.from({ length: new Date(Date.UTC(+month.slice(0, 4), +month.slice(5), 0)).getUTCDate() }, (_, i) => `${month}-${String(i + 1).padStart(2, "0")}`);
+  const days = monthDays(month);
   const rows = [...(joined.get(picked) ?? [])].sort((a, b) => a.name.localeCompare(b.name));
   /** Another month opens on its latest day with a new client. */
   const openMonth = (to: string) => setPicked(to === now.slice(0, 7) ? now : known.filter((d) => d.startsWith(to)).pop() ?? `${to}-01`);

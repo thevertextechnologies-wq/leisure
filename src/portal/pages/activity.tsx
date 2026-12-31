@@ -10,6 +10,7 @@ type Entry = { id: string; action: string; detail: string | null; createdAt: str
 
 const names: Record<string, string> = {
   "auth.login": t("Signed in"), "auth.login.failed": t("Failed sign-in"), "auth.twostep.on": t("Turned on two-step sign-in"), "auth.twostep.off": t("Turned off two-step sign-in"), "auth.account": t("Changed their account"), "client.create": t("Added a client"), "client.update": t("Changed a client"), "client.delete": t("Deleted a client"), "client.active": t("Reactivated a client"), "client.inactive": t("Set a client to inactive"),
+  "inquiry.create": t("Added an inquiry"), "inquiry.update": t("Changed an inquiry"), "inquiry.delete": t("Deleted an inquiry"),
   "client.login.create": t("Created a client login"), "client.password.reset": t("Set a new client password"), "client.membership.add": t("Added a membership"), "client.membership.change": t("Changed a membership"), "client.membership.delete": t("Removed a membership"),
   "client.file.add": t("Added a file"), "client.file.delete": t("Deleted a file"), "client.photo.remove": t("Removed a client's picture"), "checkin.delete": t("Removed a visit"), "organization.logo.remove": t("Removed the logo"),
   "payment.create": t("Recorded a payment"), "payment.void": t("Cancelled a payment"), "credit.add": t("Changed a client's credit"), "staff.save": t("Saved a staff member"), "staff.delete": t("Deleted a staff member"), "staff.login.create": t("Created a staff login"), "staff.login.update": t("Changed a staff login"),
@@ -25,7 +26,7 @@ const describe = (action: string) => names[action] ?? action.replace(/[._]/g, " 
 
 
 const icons: [string, LucideIcon][] = [
-  ["auth.login.failed", ShieldAlert], ["auth.login", LogIn], ["auth", UserRound], ["client.membership", IdCard], ["client", UserRound], ["checkin", ScanLine], ["payment", CreditCard], ["credit", Wallet], ["plan", Tag], ["product", Package], ["stock", Package], ["staff", UserCog], ["attendance", Clock],
+  ["auth.login.failed", ShieldAlert], ["auth.login", LogIn], ["auth", UserRound], ["client.membership", IdCard], ["client", UserRound], ["inquiry", MessageCircle], ["checkin", ScanLine], ["payment", CreditCard], ["credit", Wallet], ["plan", Tag], ["product", Package], ["stock", Package], ["staff", UserCog], ["attendance", Clock],
   ["class", CalendarDays], ["board", KanbanSquare], ["card", KanbanSquare], ["announcement", Megaphone], ["location", MapPin], ["organization", Building2], ["assistant", Bot], ["training", Dumbbell], ["whatsapp", MessageCircle],
 ];
 const iconOf = (action: string) => icons.find(([start]) => action.startsWith(start))?.[1] ?? History;

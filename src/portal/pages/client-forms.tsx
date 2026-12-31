@@ -4,18 +4,19 @@ import { api, errorText } from "../api";
 import { t } from "../i18n";
 import { LocationField } from "../components/locations";
 import { renewalStart, SubscriptionFields, subscriptionBody } from "../components/subscription";
-import { FileButton, IMAGE_TYPES, shrinkImage } from "../components/uploads";
+import { CameraModal, FileButton, IMAGE_TYPES, shrinkImage } from "../components/uploads";
 import { DateInput } from "../components/calendar";
 import { Button, Field, Form, generatePassword, Input, Modal, Select, Textarea, toast, today } from "../components/ui";
 import type { ClientDetail, Me } from "../types";
 
 export type Credentials = { email: string; password: string; result: "created" | "reset" | "linked" };
+export type ClientStart = { name: string; phone: string | null };
 
-function ProfileFields({ client, emailRequired, joined, onJoined, children }: { children?: ReactNode; client?: ClientDetail; emailRequired: boolean; joined?: string; onJoined?: (day: string) => void }) {
+function ProfileFields({ client, emailRequired, joined, onJoined, children, start }: { /** Already known from an inquiry. */ start?: ClientStart | null; children?: ReactNode; client?: ClientDetail; emailRequired: boolean; joined?: string; onJoined?: (day: string) => void }) {
   return (
     <div className="grid gap-4 sm:grid-cols-2">
-      <Field label={t("Full name")}><Input name="name" remember="client" required minLength={2} maxLength={120} defaultValue={client?.name} /></Field>
-      <Field label={t("Phone")}><Input name="phone" type="tel" maxLength={30} defaultValue={client?.phone ?? ""} /></Field>
+      <Field label={t("Full name")}><Input name="name" remember="client" required minLength={2} maxLength={120} defaultValue={client?.name ?? start?.name} /></Field>
+      <Field label={t("Phone")}><Input name="phone" type="tel" maxLength={30} defaultValue={client?.phone ?? start?.phone ?? ""} /></Field>
       <Field label={emailRequired ? t("Email (used to sign in)") : t("Email")}><Input name="email" type="email" required={emailRequired} defaultValue={client?.email ?? ""} /></Field>
       <Field label={t("Joined on")}><DateInput name="joinedOn" required defaultValue={client?.joinedOn} value={joined} onChange={onJoined} /></Field>
       {children}
@@ -42,6 +43,7 @@ export function NewPassword() {
 /** Chosen here and uploaded once the client is saved. */
 function PhotoField({ file, onPick }: { file: File | null; onPick: (file: File | null) => void }) {
   const [url, setUrl] = useState<string | null>(null);
+  const [camera, setCamera] = useState(false);
   useEffect(() => {
     if (!file) return setUrl(null);
     const next = URL.createObjectURL(file);
@@ -52,12 +54,14 @@ function PhotoField({ file, onPick }: { file: File | null; onPick: (file: File |
     <div className="flex flex-wrap items-center gap-4">
       {url ? <img src={url} alt={t("Chosen photo")} className="size-20 rounded-full object-cover" /> : <span aria-hidden className="grid size-20 place-items-center rounded-full bg-gold-soft text-gold-dark"><Camera size={24} /></span>}
       <FileButton label={file ? t("Change photo") : t("Add photo")} accept={IMAGE_TYPES} busy={false} onPick={onPick} />
+      <Button onClick={() => setCamera(true)}><Camera size={16} /> {t("Take a photo")}</Button>
       {file && <Button variant="danger" onClick={() => onPick(null)}>{t("Remove")}</Button>}
+      {camera && <CameraModal other onClose={() => setCamera(false)} onTake={(taken) => { setCamera(false); onPick(taken); }} />}
     </div>
   );
 }
 
-export function AddClientModal({ me, onClose, onCreated }: { me: Me; onClose: () => void; onCreated: (id: string, credentials: Credentials | null, paymentId: string | null) => void }) {
+export function AddClientModal({ me, start, onClose, onCreated }: { me: Me; start?: ClientStart | null; onClose: () => void; onCreated: (id: string, credentials: Credentials | null, paymentId: string | null) => void }) {
   const [login, setLogin] = useState(true);
   const [photo, setPhoto] = useState<File | null>(null);
   const [joined, setJoined] = useState(today(me.user.timezone));
@@ -75,7 +79,7 @@ export function AddClientModal({ me, onClose, onCreated }: { me: Me; onClose: ()
         }}
       >
         {me.uploads && <PhotoField file={photo} onPick={setPhoto} />}
-        <ProfileFields emailRequired={login} joined={joined} onJoined={setJoined}>
+        <ProfileFields start={start} emailRequired={login} joined={joined} onJoined={setJoined}>
           <fieldset className="border-y border-line py-4 sm:col-span-2"><legend className="sr-only">{t("Membership")}</legend><SubscriptionFields me={me} optional start={joined || today(me.user.timezone)} /></fieldset>
         </ProfileFields>
         <fieldset className="space-y-4 border-t border-line pt-4">
