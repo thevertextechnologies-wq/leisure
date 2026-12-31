@@ -84,6 +84,8 @@ model Company {
   stock         StockMovement[]
   credits       CreditEntry[]
   notices       Notice[]
+  whatsApp      WhatsAppLink?
+  whatsAppChats WhatsAppMessage[]
 }
 
 /// A sign-in account. What it may do in each organization is on OrganizationMember.
@@ -194,6 +196,7 @@ model Client {
   tickets       Ticket[]
   credits       CreditEntry[]
   notices       Notice[]
+  whatsApp      WhatsAppMessage[]
 
   @@unique([userId, companyId])
   @@unique([id, companyId])
@@ -817,4 +820,85 @@ model IdempotentRequest {
   startedAt DateTime
 
   @@index([startedAt])
+}
+
+enum WhatsAppStatus {
+  /// Asked for; the server is about to show the QR code.
+  WAITING
+  SCAN
+  CONNECTED
+  RECONNECTING
+  /// The owner ends the link.
+  STOPPING
+  OFF
+}
+
+/// The WhatsApp of an organization, linked by QR code. The sending itself is in server/whatsapp/worker.ts.
+model WhatsAppLink {
+  companyId   String         @id
+  company     Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  status      WhatsAppStatus @default(OFF)
+  /// Only while it waits to be scanned.
+  qr          String?
+  problem     String?
+  /// Digits with the country code, without "+".
+  number      String?
+  connectedAt DateTime?
+  /// One message to a client on the day before their next payment.
+  remindersOn Boolean        @default(true)
+  /// "HH:MM" in the organization's time zone.
+  remindAt    String         @default("10:00")
+  updatedAt   DateTime       @updatedAt
+
+  keys WhatsAppKey[]
+}
+
+/// The login of the linked phone, encrypted. Whoever has it can read that WhatsApp.
+model WhatsAppKey {
+  companyId String
+  link      WhatsAppLink @relation(fields: [companyId], references: [companyId], onDelete: Cascade)
+  name      String
+  value     Bytes
+
+  @@id([companyId, name])
+}
+
+/// Which running server holds the links. The newest one takes over.
+model WhatsAppServer {
+  id       Int    @id @default(1)
+  instance String
+}
+
+enum WhatsAppDelivery {
+  PENDING
+  SENDING
+  SENT
+  DELIVERED
+  READ
+  FAILED
+}
+
+/// Only messages with clients are kept, never the owner's other chats.
+model WhatsAppMessage {
+  id          String            @id @default(cuid())
+  companyId   String
+  company     Company           @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  clientId    String
+  client      Client            @relation(fields: [clientId, companyId], references: [id, companyId], onDelete: Cascade)
+  fromClient  Boolean
+  /// Text, or the words under a picture. What it was is in `media`; the file itself stays on the phone.
+  body        String
+  media       String?
+  waId        String?
+  /// Only for messages to the client.
+  delivery    WhatsAppDelivery?
+  /// "client:day the payment is due", so nobody is reminded twice.
+  reminderKey String?
+  readAt      DateTime?
+  at          DateTime          @default(now())
+
+  @@unique([companyId, waId])
+  @@unique([companyId, reminderKey])
+  @@index([clientId, at])
+  @@index([companyId, delivery])
 }

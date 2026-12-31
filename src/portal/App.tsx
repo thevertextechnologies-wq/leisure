@@ -56,6 +56,7 @@ const paymentsFile = () => import("./pages/payments");
 const PaymentsPage = screen(paymentsFile, "PaymentsPage");
 const ReceiptPage = screen(() => import("./pages/receipt"), "ReceiptPage");
 const ProductsPage = screen(() => import("./pages/products"), "ProductsPage");
+const WhatsAppPage = screen(() => import("./pages/whatsapp"), "WhatsAppPage");
 const reportsFile = () => import("./pages/reports");
 const ReportsPage = screen(reportsFile, "ReportsPage");
 const staffFile = () => import("./pages/staff");
@@ -134,6 +135,7 @@ function Portal({ me, reload }: { me: Me; reload: () => void }) {
     products: () => <ProductsPage me={me} />,
     plans: () => <PlansPage me={me} />,
     payments: () => id ? <ReceiptPage me={me} id={id} /> : <PaymentsPage me={me} />,
+    whatsapp: () => <WhatsAppPage me={me} chatId={id} />,
     boards: () => id ? <BoardPage key={id} me={me} id={id} /> : <BoardsPage me={me} />,
     chat: () => <ChatPage me={me} roomId={id} />,
     tickets: () => <TicketsPage me={me} openId={id} />,
@@ -144,7 +146,7 @@ function Portal({ me, reload }: { me: Me; reload: () => void }) {
     activity: () => <ActivityPage me={me} />,
     settings: () => <SettingsPage me={me} section={id} onChanged={reload} />,
   };
-  const withDetails = ["clients", "payments", "boards", "chat", "tickets", "settings"];
+  const withDetails = ["clients", "payments", "boards", "chat", "tickets", "settings", "whatsapp"];
   // Receipts are open to clients too, although the payments page is not.
   const allowed = canOpen(me, path) || (section === "payments" && !!id && me.user.modules.includes("payments"));
   const page = allowed && !rest && (!id || withDetails.includes(section)) ? pages[section]?.() : null;

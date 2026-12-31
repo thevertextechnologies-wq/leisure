@@ -18,6 +18,8 @@ export async function enforceRateLimit(identifier: string, limit: number, window
 
 /** Platform-set headers first; the left-most X-Forwarded-For entry can be forged, so use the right-most. */
 export function clientIp(req: Request) {
+  // Railway puts the visitor here; the header of Vercel could be made up there.
+  if (process.env.RAILWAY_ENVIRONMENT_ID) return req.headers.get("x-real-ip")?.trim() || "local";
   return (
     req.headers.get("x-vercel-forwarded-for")?.split(",")[0].trim() ||
     req.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim() ||

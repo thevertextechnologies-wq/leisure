@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "prisma generate && node scripts/build-api.mjs && vite build",
+    "start": "node dist-server/main.js",
     "typecheck": "tsc --noEmit -p .",
     "test": "tsx --test \"tests/*.test.ts\"",
     "postinstall": "prisma generate",
@@ -19,6 +20,7 @@
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",
+    "baileys": "7.2.4",
     "bcryptjs": "^3.0.3",
     "dotenv": "^18.0.10",
     "jose": "^6.3.1",

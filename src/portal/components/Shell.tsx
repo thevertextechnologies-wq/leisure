@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Activity, BarChart3, Building2, CalendarDays, ChevronDown, Clock, Compass, CreditCard, Dumbbell, IdCard, KanbanSquare, LayoutDashboard, Languages, LogOut, MapPin, Megaphone, Menu, MessagesSquare, Plus, ScanLine, Settings, Sparkles, Tags, TicketCheck, UserCog, Users, Pencil, Package } from "lucide-react";
+import { Activity, BarChart3, Building2, CalendarDays, ChevronDown, Clock, Compass, CreditCard, Dumbbell, IdCard, KanbanSquare, LayoutDashboard, Languages, LogOut, MapPin, Megaphone, Menu, MessageCircle, MessagesSquare, Plus, ScanLine, Settings, Sparkles, Tags, TicketCheck, UserCog, Users, Pencil, Package } from "lucide-react";
 import { appName, businessKinds, COACHES, countries, DESK, MANAGERS, MONEY, REPORTS, TEAM, type BusinessKind, type ModuleKey, type Role } from "../../../shared/config";
 import { api, errorText, prefetch, useApi, usePolling } from "../api";
 import { isStore, roleName } from "../business";
@@ -30,6 +30,7 @@ const navigation: { title: string; items: NavItem[] }[] = [
     { href: "/classes", label: t("Classes"), icon: CalendarDays, roles: [...COACHES, "CLIENT"], module: "classes" },
     { href: "/plans", label: t("Subscriptions"), icon: Tags, roles: DESK, module: "clients" },
     { href: "/payments", label: t("Payments"), icon: CreditCard, roles: MONEY, module: "payments" },
+    { href: "/whatsapp", label: "WhatsApp", icon: MessageCircle, roles: ["OWNER"], module: "clients" },
   ] },
   { title: t("Team"), items: [
     { href: "/boards", label: t("Task boards"), icon: KanbanSquare, roles: TEAM, module: "tasks" },
@@ -54,7 +55,7 @@ export const canOpen = (me: Me, path: string) => {
 /** What a screen loads first, so its menu item can start loading it early. */
 const firstRequests: Record<string, string> = {
   "/": "/dashboard", "/dashboard": "/dashboard", "/membership": "/my/membership", "/clients": "/clients", "/checkins": "/clients", "/plans": "/plans", "/products": "/products", "/payments": "/payments", "/boards": "/boards",
-  "/chat": "/chat", "/tickets": "/tickets", "/announcements": "/announcements", "/attendance": "/my/attendance", "/staff": "/staff", "/reports": "/reports",
+  "/chat": "/chat", "/tickets": "/tickets", "/announcements": "/announcements", "/attendance": "/my/attendance", "/staff": "/staff", "/reports": "/reports", "/whatsapp": "/whatsapp",
 };
 export const screenData = (path: string): string | undefined => firstRequests[path];
 const warm = (path: string) => {

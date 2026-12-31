@@ -24,3 +24,15 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+  # The same image Railway builds, started once: it must answer.
+  railway:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t portal .
+      - run: |
+          docker run -d --name portal -p 3000:3000 -e DATABASE_URL=postgresql://nobody@127.0.0.1/none -e AUTH_SECRET=0123456789012345678901234567890123456789 -e APP_URL=https://portal.example.com portal
+          for i in $(seq 20); do curl -sf localhost:3000/healthz && break; sleep 1; done
+          curl -sf localhost:3000/ | grep -q '<div id="root">' || { docker logs portal; exit 1; }
+          docker run --rm portal npx prisma --version

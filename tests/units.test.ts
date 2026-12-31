@@ -12,6 +12,15 @@ const { paymentInput } = await import("../server/modules/payments.js");
 const { positionInput } = await import("../server/modules/locations.js");
 const { enabledModules, moduleList } = await import("../shared/config.js");
 
+test("on Railway the address of a visitor cannot be made up", async () => {
+  const { clientIp } = await import("../server/auth/rate-limit.js");
+  const req = new Request("http://x", { headers: { "x-real-ip": "1.1.1.1", "x-vercel-forwarded-for": "6.6.6.6", "x-forwarded-for": "7.7.7.7" } });
+  assert.equal(clientIp(req), "6.6.6.6");
+  process.env.RAILWAY_ENVIRONMENT_ID = "x";
+  assert.equal(clientIp(req), "1.1.1.1");
+  delete process.env.RAILWAY_ENVIRONMENT_ID;
+});
+
 test("days: month ends, leap years, Dubai midnight", () => {
   assert.equal(periodEnd("2026-01-31", 1), "2026-02-28");
   assert.equal(periodEnd("2028-01-31", 1), "2028-02-29");

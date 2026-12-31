@@ -39,6 +39,7 @@ function stepsFor(me: Me): Step[] {
     { chapter: clients, href: "/classes", at: "page", title: t("Classes"), text: isClient ? t("Book a class, or cancel if you can't come.") : t("The timetable of the week, with who has booked.") },
     { chapter: clients, href: "/plans", at: "page", title: t("Subscriptions"), text: t("Set the price of each length once. It is then filled in for every new client.") },
     { chapter: clients, href: "/payments", at: "page", title: t("Payments"), text: t("Record a payment, print the receipt and see who still owes money.") },
+    { chapter: clients, href: "/whatsapp", at: "page", title: "WhatsApp", text: t("Link your phone once with a QR code. Clients get a reminder one day before their payment, and you answer them from here.") },
     { chapter: team, href: "/boards", at: "page", title: t("Task boards"), text: t("Cards for the team's work. Drag them from list to list, and add checklists, comments and files.") },
     { chapter: team, href: "/chat", title: t("Messages"), at: "page", text: t("Message one colleague, a group or the whole team, with files.") },
     { chapter: team, href: "/tickets", at: "page", title: t("Tickets"), text: isClient ? t("Ask a question or report a problem. The reply appears here.") : store ? t("Questions and problems inside the team, with replies and a status.") : t("Questions and problems from clients and the team, with replies and a status.") },

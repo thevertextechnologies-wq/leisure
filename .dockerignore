@@ -1,0 +1,10 @@
+.git
+.github
+.localdb
+.env*
+node_modules
+dist
+dist-server
+server/generated
+tests
+*.log

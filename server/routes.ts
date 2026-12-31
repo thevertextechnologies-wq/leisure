@@ -28,6 +28,7 @@ import * as assistant from "./modules/assistant.js";
 import { getReports } from "./modules/reports.js";
 import * as staff from "./modules/staff.js";
 import * as tickets from "./modules/tickets.js";
+import * as whatsapp from "./modules/whatsapp.js";
 import * as training from "./modules/training.js";
 import { storageReady } from "./storage.js";
 
@@ -184,6 +185,16 @@ export const routes: Route[] = [
   { method: "GET", pattern: "/payments/:id/receipt", module: "payments", access: MONEY_OR_CLIENT, handle: ({ session, params }) => payments.getReceipt(session, params.id) },
 
   { method: "POST", pattern: "/clients/:id/credits", module: "payments", access: MANAGERS, handle: async ({ session, params, body }) => addCredit(session, params.id, creditInput.parse(await body())) },
+
+  // WhatsApp of the organization: the owner's phone, so only the owner
+  { method: "GET", pattern: "/whatsapp", module: "clients", access: OWNER, handle: ({ session }) => whatsapp.getWhatsApp(session) },
+  { method: "POST", pattern: "/whatsapp/link", module: "clients", access: OWNER, handle: ({ session }) => whatsapp.startLink(session) },
+  { method: "DELETE", pattern: "/whatsapp/link", module: "clients", access: OWNER, handle: ({ session }) => whatsapp.endLink(session) },
+  { method: "PUT", pattern: "/whatsapp/settings", module: "clients", access: OWNER, handle: async ({ session, body }) => whatsapp.saveWhatsAppSettings(session, whatsapp.whatsAppSettingsInput.parse(await body())) },
+  { method: "GET", pattern: "/whatsapp/chats", module: "clients", access: OWNER, handle: ({ session }) => whatsapp.listWhatsAppChats(session) },
+  { method: "GET", pattern: "/whatsapp/chats/:id", module: "clients", access: OWNER, handle: ({ req, session, params }) => whatsapp.getWhatsAppChat(session, params.id, query(req, "take")) },
+  { method: "POST", pattern: "/whatsapp/chats/:id/read", module: "clients", access: OWNER, handle: ({ session, params }) => whatsapp.readWhatsAppChat(session, params.id) },
+  { method: "POST", pattern: "/whatsapp/chats/:id/messages", module: "clients", access: OWNER, handle: async ({ session, params, body }) => whatsapp.writeWhatsApp(session, params.id, whatsapp.whatsAppMessageInput.parse(await body())) },
 
   // Check-ins
   { method: "GET", pattern: "/checkins", module: "checkins", access: DESK, handle: ({ req, session }) => checkins.listCheckIns(session, query(req, "day")) },

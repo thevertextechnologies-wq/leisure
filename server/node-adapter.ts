@@ -1,5 +1,6 @@
 /** Bridges Node's (req, res), used by Vercel and the Vite dev server, to router.ts. */
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { gzipSync } from "node:zlib";
 import { dispatch } from "./router.js";
 import { MAX_FILE_BYTES } from "./storage.js";
 
@@ -34,7 +35,14 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
   res.statusCode = response.status;
   response.headers.forEach((value, key) => res.setHeader(key, value));
   res.setHeader("Cache-Control", "no-store");
-  res.end(Buffer.from(await response.arrayBuffer()));
+  const body = Buffer.from(await response.arrayBuffer());
+  // Vercel does this by itself.
+  if (!process.env.VERCEL && body.length > 1024 && response.headers.get("content-type")?.startsWith("application/json") && /\bgzip\b/.test(String(req.headers["accept-encoding"] ?? ""))) {
+    res.setHeader("Content-Encoding", "gzip");
+    res.setHeader("Vary", "Accept-Encoding");
+    return void res.end(gzipSync(body));
+  }
+  res.end(body);
 }
 
 // Vercel must not consume the body before we read it.

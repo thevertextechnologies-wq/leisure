@@ -1,4 +1,5 @@
 /** The Command Centre. Each role only receives the parts it may see; the rest is null. */
+import { unreadWhatsApp } from "./whatsapp.js";
 import { COACHES, DESK, MANAGERS, MONEY, REPORTS } from "../../shared/config.js";
 import type { Session } from "../auth/session.js";
 import { db } from "../db.js";
@@ -149,9 +150,10 @@ export async function getCommandCentre(session: Session) {
 /** Small numbers next to the menu items. */
 export async function getBadges(session: Session) {
   const { companyId, modules, role } = session;
-  const [chat, tickets] = await Promise.all([
+  const [chat, tickets, whatsapp] = await Promise.all([
     modules.includes("chat") ? unreadMessages(session) : 0,
     DESK.includes(role) && modules.includes("tickets") ? db.ticket.count({ where: { companyId, needsReply: true, status: { not: "RESOLVED" } } }) : 0,
+    role === "OWNER" && modules.includes("clients") ? unreadWhatsApp(session) : 0,
   ]);
-  return { "/chat": chat, "/tickets": tickets };
+  return { "/chat": chat, "/tickets": tickets, "/whatsapp": whatsapp };
 }

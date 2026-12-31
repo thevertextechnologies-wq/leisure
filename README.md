@@ -31,6 +31,8 @@ subscriptions, check-ins, classes, training, payments and reports.
 - **Notices**: 7, 3 and 1 days before a membership ends, and after it, the front desk and the client see it under the bell.
   They are brought up to date when a bell looks for news, so no scheduled job is needed. No email or SMS is sent; the
   WhatsApp button opens a ready message.
+- **WhatsApp** (owner only): the owner links a phone by QR code, reads and answers clients, and each client gets one
+  reminder on the day before their next payment. See below.
 - **App tour** opens at the first sign-in, and again from the profile menu.
 
 ## Run locally
@@ -75,6 +77,7 @@ Rules for new code:
 | `api.test.ts`, `team.test.ts` | Clients, payments, classes, attendance, boards, chat, tickets, training |
 | `assistant.test.ts` | AI: names hidden, role limits, nothing saved without approval; idempotency |
 | `portal.test.ts` | Translations are complete; lost connections and double clicks |
+| `whatsapp.test.ts` | Reminders, chats, the encrypted login; without a real phone |
 | `units.test.ts` | Dates, VAT, passwords, limits |
 
 A new endpoint is covered by `security.test.ts` by itself.
@@ -83,6 +86,24 @@ A new endpoint is covered by `security.test.ts` by itself.
 
 English, Arabic, Urdu and Hindi, chosen per device. Translations are in `src/portal/languages/`: `texts` for the
 portal and `messages` for what the server sends. `npm test` names every text that is missing.
+
+## WhatsApp
+
+`server/whatsapp/worker.ts` keeps the linked phone connected with the Baileys library. That needs a server that runs all the
+time (`server/main.ts`, `npm start`), so it works on Railway and not on Vercel, where the page says so.
+
+- The API and the worker are one process and meet in the database (`WhatsAppLink`, `WhatsAppMessage`); `state.ts` wakes the worker.
+- The login of the phone is stored encrypted with `AUTH_SECRET`. Changing that secret means scanning again.
+- Only messages with clients are saved, found by phone number. Pictures, voice and files stay on the phone.
+- Reminders (`reminders.ts`): sent once, the day before `next.on` of `accountOf`, from the chosen hour until 21:00, with a pause
+  between them. No AI answers and no calls.
+- This is not WhatsApp's official API, so WhatsApp may block a number.
+
+## Railway
+
+`Dockerfile` and `railway.json` hold the settings. The tables are updated before each start (`prisma migrate deploy`). Variables:
+`DATABASE_URL`, `DIRECT_URL`, `AUTH_SECRET`, `APP_URL=https://${{RAILWAY_PUBLIC_DOMAIN}}`, and the Cloudinary and OpenRouter
+keys. Generate the domain first (Settings, Networking). Keep one replica: a phone can be linked to one server only.
 
 ## AI assistant
 

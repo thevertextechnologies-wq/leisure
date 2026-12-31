@@ -94,9 +94,10 @@ test("ids of another organization open nothing and change nothing", async () => 
   const visit = await db.checkIn.create({ data: { companyId, clientId: client.id } });
   const file = await db.attachment.create({ data: { companyId, cardId: card.id, name: "a.pdf", publicId: "rival-file", bytes: 1, isImage: false } });
   const product = await db.product.create({ data: { companyId, name: "Rival shirt", type: "Shirts", sku: "RIVAL-1", price: 100, quantity: 5, movements: { create: { kind: "RECEIVED", change: 5, byName: "Rival" } } } });
+  await db.whatsAppMessage.create({ data: { companyId, clientId: client.id, fromClient: true, body: "Rival secret" } });
   const ids: Record<string, string> = {
     clients: client.id, plans: plan.id, locations: location.id, staff: staff.id, classes: lesson.id, tickets: ticket.id, boards: board.id, lists: board.lists[0].id, cards: card.id,
-    chat: room.id, payments: payment.id, announcements: note.id, training: session.id, attendance: attendance.id, checkins: visit.id, attachments: file.id, pictures: file.id, products: product.id,
+    chat: room.id, payments: payment.id, announcements: note.id, training: session.id, attendance: attendance.id, checkins: visit.id, attachments: file.id, pictures: file.id, products: product.id, whatsapp: client.id,
   };
   // Complete, valid bodies: only the organization may be the reason for the refusal.
   const body = JSON.stringify({
@@ -106,7 +107,7 @@ test("ids of another organization open nothing and change nothing", async () => 
   const snapshot = async () => JSON.stringify(await Promise.all([
     db.client.findMany({ where: { companyId } }), db.membershipPlan.findMany({ where: { companyId } }), db.location.findMany({ where: { companyId } }), db.staff.findMany({ where: { companyId } }), db.gymClass.findMany({ where: { companyId }, include: { bookings: true } }),
     db.ticket.findMany({ where: { companyId }, include: { messages: true } }), db.board.findMany({ where: { companyId }, include: { lists: { include: { cards: { include: { comments: true, assignees: true, attachments: true } } } } } }),
-    db.chatRoom.findMany({ where: { companyId }, include: { members: true, messages: true } }), db.payment.findMany({ where: { companyId } }), db.announcement.findMany({ where: { companyId } }), db.trainingSession.findMany({ where: { companyId } }),
+    db.whatsAppMessage.findMany({ where: { companyId } }), db.chatRoom.findMany({ where: { companyId }, include: { members: true, messages: true } }), db.payment.findMany({ where: { companyId } }), db.announcement.findMany({ where: { companyId } }), db.trainingSession.findMany({ where: { companyId } }),
     db.attendance.findMany({ where: { companyId } }), db.checkIn.findMany({ where: { companyId } }), db.subscription.findMany({ where: { companyId } }), db.organizationMember.findMany({ where: { companyId } }), db.product.findMany({ where: { companyId }, include: { movements: true } }),
   ]));
   const before = await snapshot();
