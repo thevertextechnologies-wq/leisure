@@ -1,5 +1,5 @@
 /** The graphs above the clients' list and on one client's page. Everything is counted from the live records. */
-import { CalendarX, Clock, Dumbbell, HeartPulse, IdCard, Scale, TrendingUp, Users, Wallet } from "lucide-react";
+import { CalendarDays, CalendarX, Clock, Dumbbell, HeartPulse, IdCard, Scale, TrendingUp, Users, Wallet } from "lucide-react";
 import type { ReactNode } from "react";
 import { daysBetween } from "../../../shared/dates";
 import { locale, t } from "../i18n";
@@ -21,7 +21,8 @@ export const membershipParts = (n: { running: number; expiring: number; expired:
   { label: t("Expired"), value: n.expired, color: stateColors.bad }, { label: t("Upcoming"), value: n.upcoming, color: stateColors.info }, { label: t("No membership"), value: n.none, color: stateColors.none },
 ];
 
-const Graph = ({ title, hint, icon, tone, wide, full, children }: { title: string; hint: string; icon: ReactNode; tone: Tone; wide?: boolean; full?: boolean; children: ReactNode }) => <Card title={title} icon={icon} tone={tone} className={full ? "lg:col-span-12" : wide ? "lg:col-span-6" : "lg:col-span-4"}><Hint>{hint}</Hint>{children}</Card>;
+// The small ones share their rows, so the circles next to each other stand at the same height.
+const Graph = ({ title, hint, icon, tone, wide, full, quarter, children }: { title: string; hint: string; icon: ReactNode; tone: Tone; wide?: boolean; full?: boolean; quarter?: boolean; children: ReactNode }) => <Card title={title} icon={icon} tone={tone} className={full ? "lg:col-span-12" : quarter ? "lg:col-span-6 lg:row-span-3 lg:grid lg:grid-rows-subgrid lg:gap-y-0 xl:col-span-3" : wide ? "lg:col-span-6" : "lg:col-span-4"}><Hint>{hint}</Hint>{children}</Card>;
 
 export function ClientsGraphs({ me, clients }: { me: Me; clients: ClientRow[] }) {
   const now = today(me.user.timezone);
@@ -32,13 +33,17 @@ export function ClientsGraphs({ me, clients }: { me: Me; clients: ClientRow[] })
   const plans = new Map<string, number>();
   for (const { membership } of running) plans.set(membership.planName ?? "", (plans.get(membership.planName ?? "") ?? 0) + 1);
   const owing = count((c) => c.balance > 0);
+  const joined = clients.filter((c) => c.joinedOn <= now);
+  const latest = sixMonths(now, -5).slice(1).reverse().map((m, i) => ({ label: monthLabel(m, "numeric"), value: joined.filter((c) => c.joinedOn.startsWith(m)).length, color: chartColors[i] }));
+  const earlier = joined.length - latest.reduce((sum, m) => sum + m.value, 0);
   return (
     <div className="mb-5 grid gap-5 lg:grid-cols-12">
-      <Graph title={t("Memberships")} hint={t("Who can train now, and who must renew.")} icon={<HeartPulse size={16} />} tone="green"><Donut parts={membershipParts({ running: running.length, expiring: state("EXPIRING"), expired: state("EXPIRED"), upcoming: state("UPCOMING"), none: state("NONE") })} total={t("Active clients")} empty={t("Add your first client to get started.")} /></Graph>
-      <Graph title={t("Running memberships by plan")} hint={t("Which plan your clients choose.")} icon={<Users size={16} />} tone="gold"><Donut parts={asParts([...plans].map(([name, value]) => ({ label: planLabel(name), value })).sort((a, b) => b.value - a.value))} total={t("Running memberships")} empty={t("No running memberships.")} /></Graph>
+      <Graph quarter title={t("Memberships")} hint={t("Who can train now, and who must renew.")} icon={<HeartPulse size={16} />} tone="green"><Donut parts={membershipParts({ running: running.length, expiring: state("EXPIRING"), expired: state("EXPIRED"), upcoming: state("UPCOMING"), none: state("NONE") })} total={t("Active clients")} empty={t("Add your first client to get started.")} /></Graph>
+      <Graph quarter title={t("Running memberships by plan")} hint={t("Which plan your clients choose.")} icon={<Users size={16} />} tone="gold"><Donut parts={asParts([...plans].map(([name, value]) => ({ label: planLabel(name), value })).sort((a, b) => b.value - a.value))} total={t("Running memberships")} empty={t("No running memberships.")} /></Graph>
       {me.user.modules.includes("payments")
-        ? <Graph title={t("Clients with money to pay")} hint={t("Who has paid everything, and who has not.")} icon={<Wallet size={16} />} tone="red"><Donut parts={[{ label: t("Nothing to pay"), value: active.length - owing, color: stateColors.good }, { label: t("Money to pay"), value: owing, color: stateColors.bad }]} total={t("Active clients")} empty={t("Add your first client to get started.")} /></Graph>
-        : <Graph title={t("New and renewed")} hint={t("First membership, or came back for more.")} icon={<TrendingUp size={16} />} tone="blue"><Donut parts={[{ label: t("New clients"), value: count((c) => c.kind === "NEW"), color: chartColors[0] }, { label: t("Renewed"), value: count((c) => c.kind === "RENEWAL"), color: chartColors[1] }]} total={t("Clients")} empty={t("No running memberships.")} /></Graph>}
+        ? <Graph quarter title={t("Clients with money to pay")} hint={t("Who has paid everything, and who has not.")} icon={<Wallet size={16} />} tone="red"><Donut parts={[{ label: t("Nothing to pay"), value: active.length - owing, color: stateColors.good }, { label: t("Money to pay"), value: owing, color: stateColors.bad }]} total={t("Active clients")} empty={t("Add your first client to get started.")} /></Graph>
+        : <Graph quarter title={t("New and renewed")} hint={t("First membership, or came back for more.")} icon={<TrendingUp size={16} />} tone="blue"><Donut parts={[{ label: t("New clients"), value: count((c) => c.kind === "NEW"), color: chartColors[0] }, { label: t("Renewed"), value: count((c) => c.kind === "RENEWAL"), color: chartColors[1] }]} total={t("Clients")} empty={t("No running memberships.")} /></Graph>}
+      <Graph quarter title={t("Clients by month")} hint={t("In which month your clients joined.")} icon={<CalendarDays size={16} />} tone="blue"><Donut parts={[...latest, ...(earlier ? [{ label: t("Earlier"), value: earlier, color: stateColors.none }] : [])]} total={t("All clients")} empty={t("Add your first client to get started.")} /></Graph>
       <ClientMonths clients={clients} now={now} />
       <Graph full title={t("Memberships ending per month")} hint={t("How many must renew in each month.")} icon={<CalendarX size={16} />} tone="red"><Columns label={t("Memberships ending per month")} series={[{ name: t("Memberships"), color: stateColors.soon }]} rows={perMonth(sixMonths(now, 0), (m) => [count((c) => !!c.membership.endDate?.startsWith(m) && c.membership.endDate >= now)])} /></Graph>
     </div>
