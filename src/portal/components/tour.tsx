@@ -71,6 +71,8 @@ const find = (name: string) =>
 /** The card stands at the bottom, always in the same place. The page scrolls so that the lit part is above it. */
 const EDGE = 12;
 const BAR = 96;
+/** How far the card stands above the lower edge: on a phone above the bar with the daily pages. */
+const floorGap = () => (isPhone() ? EDGE + (document.querySelector<HTMLElement>("nav.fixed")?.offsetHeight ?? 0) : EDGE * 2);
 
 /** Finds the part once the page stands still, brings it into view, and then holds it there. Null: nothing to light up (yet). */
 function useSpot(step: Step | undefined, cardHeight: () => number): Box | null {
@@ -95,15 +97,19 @@ function useSpot(step: Step | undefined, cardHeight: () => number): Box | null {
       }
       found = now;
       if (target !== seen) { seen = target; still = now; last = { top: 0, scroll: 0, key: "" }; }
-      const fixed = !!target.closest("aside, header.sticky");
+      const fixed = !!target.closest("aside, header.sticky, nav.fixed");
       let r = target.getBoundingClientRect();
       const key = [r.top + window.scrollY, r.left, r.width, r.height].map(Math.round).join();
       if (key !== last.key) still = now;
       if (!shown) {
         last = { top: r.top, scroll: window.scrollY, key };
         if (now - still < 200 && now - started < 2000) return;
-        const free = innerHeight - cardHeight() - EDGE * 3;
-        if (!fixed && (r.top < BAR || r.bottom > free)) scrollBy({ top: r.top - BAR - 12, behavior: "instant" });
+        const free = innerHeight - cardHeight() - floorGap() - EDGE;
+        if (!fixed && (r.top < BAR || r.bottom > free)) {
+          scrollBy({ top: r.top - BAR - 12, behavior: "instant" });
+          // The page is still too short to scroll that far: its records are on the way.
+          if (target.getBoundingClientRect().top > BAR + 14 && now - started < 2500) return;
+        }
         shown = true;
       } else if (key === last.key && r.top === last.top) return;
       // Something above it grew while the page was loading: the part stays where it was.
@@ -122,8 +128,9 @@ function useSpot(step: Step | undefined, cardHeight: () => number): Box | null {
 function place(spot: Box | null, card: { width: number; height: number }, centre: boolean): CSSProperties {
   const left = (innerWidth - card.width) / 2;
   if (centre) return { left, bottom: Math.max(EDGE, (innerHeight - card.height) / 2) };
-  const covered = spot && spot.top > innerHeight - card.height - 60 && spot.left < left + card.width && spot.left + spot.width > left;
-  return { left, bottom: covered ? innerHeight - card.height - EDGE : isPhone() ? EDGE : EDGE * 2 };
+  const edge = innerHeight - floorGap();
+  const covered = spot && spot.top > edge - card.height - 48 && spot.top < edge && spot.left < left + card.width && spot.left + spot.width > left;
+  return { left, bottom: covered ? innerHeight - card.height - EDGE : floorGap() };
 }
 
 /** Lights up the real parts of the app one after the other and explains them. */
@@ -167,7 +174,7 @@ export function Tour({ me, onClose }: { me: Me; onClose: () => void }) {
     const right = Math.min(innerWidth - 6, spot.left + spot.width + 8);
     const side = (innerWidth - (card.current?.offsetWidth ?? 0)) / 2;
     const under = right > side && left < innerWidth - side;
-    const cardTop = innerHeight - cardHeight() - (isPhone() ? 26 : 38);
+    const cardTop = innerHeight - cardHeight() - floorGap() - 14;
     const floor = under && top < cardTop - 24 ? cardTop : innerHeight - 6;
     return { top, left, width: right - left, height: Math.max(24, Math.min(floor, spot.top + spot.height + 8) - top) };
   })();

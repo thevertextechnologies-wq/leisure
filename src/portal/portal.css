@@ -98,6 +98,8 @@
 
 @layer base {
   html { color-scheme: light; overflow-x: clip; }
+  /* Beside the camera of a phone that lies on its side. */
+  body { padding-inline: env(safe-area-inset-left) env(safe-area-inset-right); }
   body { @apply bg-canvas font-sans text-ink antialiased; }
   button:not(:disabled), select, summary { cursor: pointer; }
   ::selection { background: rgb(203 63 48 / 0.22); }

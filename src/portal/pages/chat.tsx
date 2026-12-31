@@ -34,7 +34,7 @@ export function ChatPage({ me, roomId }: { me: Me; roomId?: string }) {
   return (
     <>
       <div className={cn(roomId && "max-md:hidden")}><PageHeader title={t("Messages")} subtitle={t("Only the people in a chat can read it")} action={<Button variant="primary" onClick={() => setCreating(true)}><Plus size={16} /> {t("New group")}</Button>} /></div>
-      <div className="glass grid h-[calc(100dvh-13.5rem)] min-h-96 animate-reveal overflow-hidden rounded-3xl max-md:h-[calc(100dvh-9rem)] md:grid-cols-[19rem_1fr]">
+      <div className="glass grid h-[calc(100dvh-13.5rem)] min-h-96 animate-reveal overflow-hidden rounded-3xl max-md:h-[calc(100dvh-9rem)] max-sm:h-[calc(100dvh-15rem)] md:grid-cols-[19rem_1fr]">
         <aside className={cn("flex min-h-0 flex-col border-line md:border-e", roomId && "max-md:hidden")}>
           <div className="border-b border-line p-3"><Input aria-label={t("Find people and chats")} type="search" placeholder={t("Find people and chats")} value={search} onChange={(e) => setSearch(e.target.value)} className="mt-0!" /></div>
           <div className="min-h-0 flex-1 overflow-y-auto p-2">

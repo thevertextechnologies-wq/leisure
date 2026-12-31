@@ -87,20 +87,23 @@ export function Shell({ me, children }: { me: Me; children: ReactNode }) {
       <Toasts />
       {menu && <div className="fixed inset-0 z-30 bg-navy-deep/50 lg:hidden" onClick={() => setMenu(false)} />}
 
+      <WithBadges isTeam={isTeam}>{(badges) => <>
       <aside data-tour="menu" className={cn("dark-panel fixed inset-y-3 start-3 z-40 flex w-[248px] flex-col rounded-3xl p-4 shadow-[0_24px_60px_-20px_rgb(15_19_26/0.7)] ring-1 ring-white/10 transition-transform duration-300 lg:visible", !menu && "invisible max-lg:-translate-x-[110%] max-lg:rtl:translate-x-[110%]")}>
         <Brand className="px-1 pb-4" />
         <div className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/5 p-2.5">
           {me.user.logoUrl ? <img src={thumbnail(me.user.logoUrl, "fit")} alt="" className="size-9 rounded-xl bg-silk object-contain" /> : <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-gold/15 text-gold"><Building2 size={17} /></span>}
           <span className="min-w-0"><span className="block truncate text-sm font-semibold">{me.user.companyName}</span><span className="block text-xs text-white/65">{roleName(me.user.role)}</span></span>
         </div>
-        <Nav groups={groups} path={path} isTeam={isTeam} onNavigate={() => setMenu(false)} />
+        <Nav groups={groups} path={path} badges={badges} onNavigate={() => setMenu(false)} />
       </aside>
+      <BottomBar items={groups.flatMap((g) => g.items)} path={path} badges={badges} menu={menu} onMenu={() => setMenu(true)} />
+      </>}</WithBadges>
 
       <header className="no-print sticky top-0 z-20 px-3 pt-3 sm:px-5 lg:px-6">
         <div className="glass flex items-center gap-2 rounded-full p-1.5">
-          <button type="button" data-tour="menu" onClick={() => setMenu(true)} aria-label={t("Open menu")} className="grid size-10 shrink-0 place-items-center rounded-full hover:bg-gold-soft lg:hidden"><Menu size={20} /></button>
+          <button type="button" data-tour="menu" onClick={() => setMenu(true)} aria-label={t("Open menu")} className="grid size-10 shrink-0 place-items-center rounded-full hover:bg-gold-soft max-sm:hidden lg:hidden"><Menu size={20} /></button>
           <div className="min-w-0 flex-1">{/* A phone has no room for the name: it is in the menu, and on the tabs below. */}
-            <img src="/favicon.svg" alt={appName} className="size-9 max-[349px]:hidden sm:hidden" />
+            <img src="/favicon.svg" alt={appName} className="ms-1 size-9 sm:hidden" />
             <span className="block truncate px-1 text-sm font-semibold max-sm:hidden lg:hidden">{me.user.companyName}</span><OrganizationTabs me={me} className="max-lg:hidden" /></div>
           {isTeam ? me.user.modules.includes("attendance") && <ClockButton /> : me.user.modules.includes("checkins") && <CheckInButton />}
           {isTeam && me.assistant && me.user.modules.includes("assistant") && <Button data-tour="ai" variant="dark" aria-expanded={assistant} onClick={() => setAssistant(!assistant)} aria-label={t("AI assistant")} className="max-sm:size-10 max-sm:p-0!"><Sparkles size={16} className="text-gold" /><span className="max-sm:hidden">{t("Ask AI")}</span></Button>}
@@ -112,7 +115,7 @@ export function Shell({ me, children }: { me: Me; children: ReactNode }) {
       <OrganizationTabs me={me} className="no-print mx-3 mt-2 sm:mx-5 lg:hidden" />
       {assistant && <Assistant me={me} onClose={() => setAssistant(false)} />}
       {tour && <Tour me={me} onClose={() => setTour(false)} />}
-      <main className="mx-auto max-w-7xl px-3 pb-10 pt-6 sm:px-5 lg:px-6">{children}</main>
+      <main className="mx-auto max-w-7xl px-3 pb-[calc(6.5rem+env(safe-area-inset-bottom))] pt-6 sm:px-5 sm:pb-10 lg:px-6 print:pb-0">{children}</main>
     </div>
   );
 }
@@ -125,20 +128,53 @@ export const Backdrop = () => (
   </div>
 );
 
-function Nav({ groups, path, isTeam, onNavigate }: { groups: { title: string; items: NavItem[] }[]; path: string; isTeam: boolean; onNavigate: () => void }) {
+function Nav({ groups, path, badges, onNavigate }: { groups: { title: string; items: NavItem[] }[]; path: string; badges: Record<string, number>; onNavigate: () => void }) {
   return (
-    <nav className="-me-2 mt-4 flex-1 space-y-4 overflow-y-auto pe-2 [scrollbar-color:rgb(241_169_52/0.5)_transparent]">
-      {isTeam ? <WithBadges>{(badges) => <Groups {...{ groups, path, onNavigate, badges }} />}</WithBadges> : <Groups {...{ groups, path, onNavigate }} badges={{}} />}
+    <nav aria-label={t("Menu")} className="-me-2 mt-4 flex-1 space-y-4 overflow-y-auto pe-2 [scrollbar-color:rgb(241_169_52/0.5)_transparent]">
+      <Groups {...{ groups, path, onNavigate, badges }} />
     </nav>
   );
 }
 
-function WithBadges({ children }: { children: (badges: Record<string, number>) => ReactNode }) {
+function WithBadges({ isTeam, children }: { isTeam: boolean; children: (badges: Record<string, number>) => ReactNode }) {
+  return isTeam ? <TeamBadges>{children}</TeamBadges> : children({});
+}
+function TeamBadges({ children }: { children: (badges: Record<string, number>) => ReactNode }) {
   const { data, reload } = useApi<Record<string, number>>("/badges");
   const path = usePath();
   usePolling(reload, 30);
   useEffect(reload, [path, reload]);
   return children(data ?? {});
+}
+
+/** What people open most, in this order. The first four they may open stand in the bar at the bottom of a phone. */
+const daily = ["/dashboard", "/membership", "/products", "/clients", "/checkins", "/payments", "/training", "/classes", "/chat", "/tickets", "/announcements", "/boards", "/attendance"];
+
+/** Only on phones: the daily pages under the thumb, and the whole menu behind the last button. */
+function BottomBar({ items, path, badges, menu, onMenu }: { items: NavItem[]; path: string; badges: Record<string, number>; menu: boolean; onMenu: () => void }) {
+  const shown = daily.flatMap((href) => items.find((i) => i.href === href) ?? []).slice(0, 4);
+  const here = (href: string) => path === href || path.startsWith(`${href}/`);
+  const rest = items.filter((i) => !shown.includes(i));
+  const waiting = rest.reduce((sum, i) => sum + (badges[i.href] ?? 0), 0);
+  const button = (active: boolean) => cn("flex min-h-14 w-full flex-col items-center justify-center gap-1 rounded-2xl px-0.5 text-[0.7rem] font-semibold leading-tight transition active:bg-white/10", active ? "text-gold" : "text-silk/80");
+  const picture = (Icon: typeof Users, active: boolean, count: number) => (
+    <span className={cn("relative grid h-7 w-11 place-items-center rounded-full transition", active && "bg-gold/15")}>
+      <Icon size={20} />
+      {count > 0 && <span className="absolute -top-1 end-0 grid min-w-4 place-items-center rounded-full bg-brand px-1 text-[0.65rem] font-bold leading-4 text-white">{count > 99 ? "99+" : count}<span className="sr-only">{" "}{t("new")}</span></span>}
+    </span>
+  );
+  return (
+    <nav aria-label={t("Quick menu")} className="dark-panel no-print fixed inset-x-0 bottom-0 z-20 rounded-t-3xl px-2 pb-[max(0.375rem,env(safe-area-inset-bottom))] pt-1.5 shadow-[0_-12px_32px_-12px_rgb(15_19_26/0.5)] ring-1 ring-white/10 sm:hidden">
+      <ul className="grid auto-cols-fr grid-flow-col">
+        {shown.map(({ href, label, icon }) => (
+          <li key={href} className="min-w-0">
+            <Link href={href} onPointerDown={() => warm(href)} aria-current={here(href) ? "page" : undefined} className={button(here(href))}>{picture(icon, here(href), badges[href] ?? 0)}<span className="max-w-full truncate">{href === "/dashboard" ? t("Home") : label}</span></Link>
+          </li>
+        ))}
+        <li className="min-w-0"><button type="button" data-tour="menu" aria-expanded={menu} aria-label={t("Open menu")} onClick={onMenu} className={button(rest.some((i) => here(i.href)))}>{picture(Menu, rest.some((i) => here(i.href)), waiting)}<span className="max-w-full truncate">{t("Menu")}</span></button></li>
+      </ul>
+    </nav>
+  );
 }
 
 function Groups({ groups, path, onNavigate, badges }: { groups: { title: string; items: NavItem[] }[]; path: string; onNavigate: () => void; badges: Record<string, number> }) {
