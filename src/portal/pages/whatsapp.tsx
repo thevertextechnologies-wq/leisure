@@ -22,10 +22,10 @@ const kinds: Record<string, string> = { VOICE: t("Voice message"), PHOTO: t("Pho
 const summary = (m: { body: string; media: string | null }) => [m.media && kinds[m.media], m.body].filter(Boolean).join(": ");
 
 export function WhatsAppPage({ me, chatId }: { me: Me; chatId?: string }) {
-  const { data, error, reload } = useApi<State>("/whatsapp");
+  const { data, error, reload } = useApi<State>("/whatsapp", { every: 0 });
   const [view, setView] = useState<"chats" | "reminders" | "phone">("chats");
   const linked = data?.status === "CONNECTED" || data?.status === "RECONNECTING";
-  usePolling(reload, data && !linked && data.status !== "OFF" ? 2 : 15);
+  usePolling(reload, data && !linked && data.status !== "OFF" ? 2 : 15, !linked);
   return (
     <>
       <div className={cn(chatId && "max-md:hidden")}>
@@ -129,9 +129,8 @@ function Reminders({ me, state, onChanged, wide }: { me: Me; state: State; onCha
 }
 
 function Chats({ me, chatId, state }: { me: Me; chatId?: string; state: State }) {
-  const { data, error, reload } = useApi<Chat[]>("/whatsapp/chats");
+  const { data, error, reload } = useApi<Chat[]>("/whatsapp/chats", { every: 8, always: true });
   const [search, setSearch] = useState("");
-  usePolling(reload, 8);
   const q = search.trim().toLowerCase();
   const found = (data ?? []).filter((c) => !q || c.name.toLowerCase().includes(q) || c.phone?.includes(q));
   const begun = found.filter((c) => c.last);
@@ -180,10 +179,9 @@ function Ticks({ delivery }: { delivery: Delivery }) {
 function ThreadView({ me, id, onChanged }: { me: Me; id: string; onChanged: () => void }) {
   const [take, setTake] = useState(50);
   const [latest, setLatest] = useState<Thread>();
-  const { data: fresh, error, reload } = useApi<Thread>(`/whatsapp/chats/${id}?take=${take}`);
+  const { data: fresh, error, reload } = useApi<Thread>(`/whatsapp/chats/${id}?take=${take}`, { every: 4, always: true });
   const scroller = useRef<HTMLDivElement>(null);
   const atEnd = useRef(true);
-  usePolling(reload, 4);
   useEffect(() => { if (fresh) setLatest(fresh); }, [fresh]);
   const data = fresh ?? latest;
   const lastId = data?.messages.at(-1)?.id;

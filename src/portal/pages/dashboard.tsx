@@ -1,7 +1,7 @@
 import { Fragment, type ReactNode } from "react";
 import { AlertTriangle, Boxes, CalendarDays, CalendarX, Clock, CreditCard, Dumbbell, HeartPulse, Info, KanbanSquare, MapPin, PackageX, ScanLine, Shirt, ShoppingCart, Ticket, TrendingUp, Trophy, UserPlus, Users, Wallet } from "lucide-react";
 import { DESK, MANAGERS, paymentMethods } from "../../../shared/config";
-import { LIVE, useApi, usePolling } from "../api";
+import { useApi } from "../api";
 import { typeName } from "../business";
 import { locale, t, tServer } from "../i18n";
 import { BriefCard } from "../components/assistant";
@@ -71,8 +71,7 @@ const hourName = (hour: number) => new Date(Date.UTC(2000, 0, 1, hour)).toLocale
 const More = ({ href, children }: { href: string; children: ReactNode }) => <Link href={href} className="text-sm font-semibold text-brand hover:underline">{children}</Link>;
 
 export function DashboardPage({ me, onAddClient }: { me: Me; onAddClient: () => void }) {
-  const { data, error, reload } = useApi<Dashboard>("/dashboard");
-  usePolling(reload, LIVE);
+  const { data, error } = useApi<Dashboard>("/dashboard");
   if (!data) return <PageLoading error={error} />;
   const { timezone, currency } = me.user;
   const { clients, visits, income, money, growth, classes, sessionDays, trainers, myClients, tasks, tickets, staff, onDuty, alerts, store } = data;

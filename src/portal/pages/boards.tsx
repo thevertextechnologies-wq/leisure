@@ -65,7 +65,7 @@ function BoardModal({ board, onClose, onSaved }: { board?: Board; onClose: () =>
 type Dialog = { card: string } | { list: List | null } | "board" | "delete" | null;
 
 export function BoardPage({ me, id }: { me: Me; id: string }) {
-  const { data, error, reload } = useApi<Board>(`/boards/${id}`);
+  const { data, error, reload } = useApi<Board>(`/boards/${id}`, { every: 0 });
   const [board, setBoard] = useState<Board>();
   const [dialog, setDialog] = useState<Dialog>(null);
   const [dragging, setDragging] = useState<string | null>(null);
@@ -87,7 +87,7 @@ export function BoardPage({ me, id }: { me: Me; id: string }) {
       }
       return { ...l, cards };
     }) });
-    api("PUT", `/cards/${cardId}/move`, { listId, beforeId }).catch(failed).finally(reload);
+    api("PUT", `/cards/${cardId}/move`, { listId, beforeId }).catch((e) => { failed(e); if (data) setBoard(data); }).finally(reload);
   }
   const drop = (listId: string, beforeId: string | null) => (e: DragEvent) => {
     e.preventDefault();

@@ -36,7 +36,7 @@ export function Composer({ placeholder, onSend, onFile, extra, className }: { pl
   }
   const send = () => text.trim() && run(async () => { await onSend(text); setText(""); });
   return (
-    <form className={cn("space-y-2", className)} onSubmit={(e) => { e.preventDefault(); void send(); }}>
+    <form data-live="message" className={cn("space-y-2", className)} onSubmit={(e) => { e.preventDefault(); void send(); }}>
       <div className="flex items-end gap-2 rounded-3xl border border-navy/20 bg-silk p-1.5 transition focus-within:border-gold focus-within:shadow-[0_0_0_4px_rgb(241_169_52/0.25)]">
         {onFile && <FileButton label={t("Attach a file")} accept={FILE_TYPES} busy={busy} onPick={(file) => run(async () => onFile(await prepareUpload(file)))} icon={<Paperclip size={18} />} />}
         <textarea

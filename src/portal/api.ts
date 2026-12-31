@@ -1,5 +1,6 @@
 import { t, tServer } from "./i18n";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { hasDraft, isEditing } from "./editing";
 
 export class RequestError extends Error {
   constructor(message: string, public status: number, public code?: string) {
@@ -36,8 +37,9 @@ async function send<T>(method: string, path: string, body: unknown, key: string 
   });
   const data = await res.json().catch(() => null);
   if (!res.ok) {
-    // Signed out, or the organization changed in another tab: start again from fresh state.
-    if (companyId && (res.status === 401 || data?.code === "ORGANIZATION_CHANGED")) window.location.assign("/");
+    // Signed out, or the organization changed in another tab: start again from fresh state. Not while something
+    // is being filled in: then the form shows the message, and what was typed stays.
+    if (companyId && !hasDraft() && (res.status === 401 || data?.code === "ORGANIZATION_CHANGED")) window.location.assign("/");
     throw new RequestError(data?.error ? tServer(data.error) : t("Something went wrong"), res.status, data?.code);
   }
   return data as T;
@@ -59,6 +61,7 @@ export function api<T = unknown>(method: string, path: string, body?: unknown, {
       try {
         const data = await send<T>(method, path, body, key, timeout);
         unanswered.delete(signature);
+        if (isChange && !path.endsWith("/read")) announceChange();
         return data;
       } catch (error) {
         if (!isLost(error)) {
@@ -79,6 +82,28 @@ export function api<T = unknown>(method: string, path: string, body?: unknown, {
 
 export const errorText = (error: unknown) => (error instanceof Error ? error.message : t("Something went wrong"));
 
+/** After a change everything else on the screen is loaded again too: counts, lists and graphs. */
+let changedAt = 0;
+let announcing: ReturnType<typeof setTimeout> | undefined;
+const screens = new Set<() => void>();
+function announceChange() {
+  changedAt = performance.now();
+  clearTimeout(announcing);
+  announcing = setTimeout(() => screens.forEach((refresh) => refresh()), 400);
+}
+/** Requests on their way or just answered, per path. One that began before the last change may bring old data. */
+const asked = new Map<string, { at: number; load: Promise<unknown>; done: boolean }>();
+function get<T>(path: string) {
+  const last = asked.get(path);
+  if (last && !last.done && last.at > changedAt) return last.load as Promise<T>;
+  const load = api<T>("GET", path).then((data) => remember(path, data));
+  const entry = { at: performance.now(), load, done: false };
+  asked.set(path, entry);
+  void load.catch(() => {}).finally(() => (entry.done = true));
+  return load;
+}
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
 /** What was loaded before, so a screen opens at once and then refreshes. In memory only: it is gone after signing out. */
 const cache = new Map<string, unknown>();
 const warming = new Map<string, Promise<unknown>>();
@@ -96,39 +121,63 @@ export function prefetch(path: string) {
   void load.catch(() => {}).finally(() => setTimeout(() => warming.delete(path), 3000));
 }
 
+/** Seconds between two quiet refreshes of what is on the screen. */
+export const LIVE = 15;
+
 /**
- * Loads a GET endpoint; reload() refetches while keeping the current data on screen.
- * Use `fresh` where the data fills a form, so nobody edits and saves an old copy.
+ * Loads a GET endpoint and keeps it up to date by itself, but never while somebody fills in a form.
+ * reload() refetches at once, with the current data still on screen.
+ * Use `fresh` where the data fills a form, so nobody edits and saves an old copy: it is loaded once.
+ * `every` is in seconds, 0 for never; `always` goes on during an entry, for messages and counts.
  */
-export function useApi<T>(path: string, { fresh = false } = {}) {
+export function useApi<T>(path: string, { fresh = false, every = fresh ? 0 : LIVE, always = false }: { fresh?: boolean; every?: number; always?: boolean } = {}) {
   const [state, setState] = useState<{ path: string; data?: T; error?: string }>({ path });
   const [version, setVersion] = useState(0);
   useEffect(() => {
     let current = true;
-    const load = (!fresh && version === 0 && (warming.get(path) as Promise<T> | undefined)) || api<T>("GET", path).then((data) => remember(path, data));
+    const load = (!fresh && version === 0 && (warming.get(path) as Promise<T> | undefined)) || get<T>(path);
     load.then(
-      (data) => current && setState({ path, data }),
+      // The same answer again changes nothing, so the screen does not draw anew.
+      (data) => current && setState((old) => (old.path === path && !old.error && old.data !== undefined && same(old.data, data) ? old : { path, data })),
       // A failed refresh keeps what is already on screen.
       (error) => current && setState((old) => ({ path, data: old.path === path ? old.data : undefined, error: errorText(error) })),
     );
     return () => void (current = false);
   }, [path, version, fresh]);
   const reload = useCallback(() => setVersion((v) => v + 1), []);
+  usePolling(reload, every, always);
+  useEffect(() => {
+    if (!every) return;
+    const refresh = () => { if ((asked.get(path)?.at ?? 0) < changedAt && (always || !isEditing())) reload(); };
+    screens.add(refresh);
+    return () => void screens.delete(refresh);
+  }, [path, every, always, reload]);
   const own = state.path === path ? state : undefined;
   return { data: own?.data ?? (fresh ? undefined : (cache.get(path) as T | undefined)), error: own?.error, reload };
 }
 
-/** Seconds between two refreshes of the screens with live graphs. */
-export const LIVE = 15;
-
-/** Quietly refreshes while the tab is visible. */
-export function usePolling(reload: () => void, seconds: number) {
+/** Quietly refreshes while the tab is visible, and when somebody comes back to it or is online again. Not during an entry, unless `always`. */
+export function usePolling(reload: () => void, seconds: number, always = false) {
+  const latest = useRef(reload);
+  useEffect(() => { latest.current = reload; });
   useEffect(() => {
-    const timer = setInterval(() => document.visibilityState === "visible" && reload(), seconds * 1000);
-    window.addEventListener("focus", reload);
+    if (!seconds) return;
+    let last = Date.now();
+    const refresh = () => {
+      // Coming back to a tab gives several of these at once.
+      if (document.visibilityState !== "visible" || Date.now() - last < 1000 || (!always && isEditing())) return;
+      last = Date.now();
+      latest.current();
+    };
+    const timer = setInterval(refresh, seconds * 1000);
+    window.addEventListener("focus", refresh);
+    window.addEventListener("online", refresh);
+    document.addEventListener("visibilitychange", refresh);
     return () => {
       clearInterval(timer);
-      window.removeEventListener("focus", reload);
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("online", refresh);
+      document.removeEventListener("visibilitychange", refresh);
     };
-  }, [reload, seconds]);
+  }, [seconds, always]);
 }

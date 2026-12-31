@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { CalendarCheck, Clock, Coins, CreditCard, History as HistoryIcon, IdCard, KeyRound, Phone, Plus, UserRound } from "lucide-react";
 import { DESK, MANAGERS, paymentMethods } from "../../../shared/config";
-import { api, LIVE, useApi, usePolling } from "../api";
+import { api, useApi } from "../api";
 import { locale, t } from "../i18n";
 import { ClientGraphs } from "../components/client-graphs";
 import { RemindButton, timeLeft } from "../components/subscription";
@@ -105,13 +105,9 @@ function CreditModal({ me, client, onClose, onSaved }: { me: Me; client: ClientD
   );
 }
 
-const idle = () => {};
-
 export function ClientPage({ me, id, onCredentials }: { me: Me; id: string; onCredentials: (c: Credentials) => void }) {
   const { data: client, error, reload } = useApi<ClientDetail>(`/clients/${id}`);
   const [open, setOpen] = useState<"edit" | "renew" | "login" | "delete" | "pay" | "credit" | "plan" | "session" | { remove: string } | { session: TrainingRow } | null>(null);
-  // Not while a form is open: it would change under the person typing.
-  usePolling(open ? idle : reload, LIVE);
   if (!client) return <PageLoading error={error} />;
   const close = () => setOpen(null);
   const saved = () => { close(); reload(); };

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ButtonHTMLAttri
 import { Bell, Check, Eye, EyeOff, X } from "lucide-react";
 import { appName, appNameLine, priorities, type Priority } from "../../../shared/config";
 import { errorText } from "../api";
+import { stillEditing } from "../editing";
 import { language, locale, t } from "../i18n";
 import type { Kind, Membership, Period } from "../types";
 import { FieldLabel, SuggestInput } from "./suggest";
@@ -190,13 +191,15 @@ export function Form({ onSubmit, submitLabel, children, footer, done }: { done?:
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
-    const values = Object.fromEntries(new FormData(event.currentTarget)) as Record<string, string>;
+    const form = event.currentTarget;
+    const values = Object.fromEntries(new FormData(form)) as Record<string, string>;
     setBusy(true);
     setError("");
     try {
       await onSubmit(values);
       if (done) toast(done);
     } catch (e) {
+      stillEditing(form);
       setError(errorText(e));
     } finally {
       setBusy(false);

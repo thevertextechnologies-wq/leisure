@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Lock, Plus } from "lucide-react";
 import { DESK, priorities, storeTicketCategories, ticketCategories, type Priority } from "../../../shared/config";
-import { api, errorText, useApi, usePolling } from "../api";
+import { api, errorText, useApi } from "../api";
 import { isStore } from "../business";
 import { t } from "../i18n";
 import { Attachments, Composer } from "../components/messages";
@@ -23,7 +23,6 @@ export function TicketsPage({ me, openId }: { me: Me; openId?: string }) {
   const { data, error, reload } = useApi<Tickets>("/tickets");
   const [filter, setFilter] = useState<"ACTIVE" | "RESOLVED">("ACTIVE");
   const [adding, setAdding] = useState(false);
-  usePolling(reload, 30);
   const open = data?.tickets.find((t) => t.id === openId);
   const rows = (data?.tickets ?? []).filter((t) => (t.status === "RESOLVED") === (filter === "RESOLVED"));
   return (
@@ -78,9 +77,8 @@ function ClientField() {
 function TicketModal({ me, ticket, team, onChanged, onClose }: { me: Me; ticket: Ticket; team: TeamMember[]; onChanged: () => void; onClose: () => void }) {
   const isClient = me.user.role === "CLIENT";
   const isDesk = DESK.includes(me.user.role);
-  const { data, error, reload } = useApi<Message[]>(`/tickets/${ticket.id}/messages`);
+  const { data, error, reload } = useApi<Message[]>(`/tickets/${ticket.id}/messages`, { every: 10, always: true });
   const [internal, setInternal] = useState(false);
-  usePolling(reload, 10);
   const refresh = () => { reload(); onChanged(); };
   const update = (change: Partial<{ status: string; priority: string; assigneeId: string }>) =>
     api("PUT", `/tickets/${ticket.id}`, { status: ticket.status, ...(isDesk ? { priority: ticket.priority, assigneeId: ticket.assignee?.id ?? "" } : {}), ...change }).then(() => { toast(t("Ticket updated")); onChanged(); }, (e) => toast(errorText(e), true));

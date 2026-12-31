@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowLeft, LogOut, MessagesSquare, Plus, UserPlus, Users } from "lucide-react";
 import { roleName } from "../business";
-import { api, errorText, useApi, usePolling } from "../api";
+import { api, errorText, useApi } from "../api";
 import { t, tServer } from "../i18n";
 import { Attachments, Composer } from "../components/messages";
 import { Avatar, Button, cn, ConfirmModal, dateTime, Empty, Field, Form, Input, Loading, Modal, PageHeader, toast } from "../components/ui";
@@ -23,10 +23,9 @@ const lastText = (text: string) => (text.startsWith("You: ") ? t("You: {text}", 
 const roomTitle = (room: { kind: string; title: string }) => (room.kind === "TEAM" || room.title === "Former colleague" ? tServer(room.title) : room.title);
 
 export function ChatPage({ me, roomId }: { me: Me; roomId?: string }) {
-  const { data, error, reload } = useApi<Rooms>("/chat");
+  const { data, error, reload } = useApi<Rooms>("/chat", { every: 10, always: true });
   const [search, setSearch] = useState("");
   const [creating, setCreating] = useState(false);
-  usePolling(reload, 10);
   const match = (text: string) => text.toLowerCase().includes(search.trim().toLowerCase());
   const room = data?.rooms.find((r) => r.id === roomId);
   const started = new Set(data?.rooms.map((r) => r.otherId));
@@ -99,11 +98,10 @@ function GroupModal({ people, onClose, onSubmit, adding }: { people: TeamMember[
 function ThreadView({ me, room, people, onChanged }: { me: Me; room: Room; people: TeamMember[]; onChanged: () => void }) {
   const [take, setTake] = useState(50);
   const [latest, setLatest] = useState<Thread>();
-  const { data: fresh, error, reload } = useApi<Thread>(`/chat/${room.id}?take=${take}`);
+  const { data: fresh, error, reload } = useApi<Thread>(`/chat/${room.id}?take=${take}`, { every: 4, always: true });
   const [open, setOpen] = useState<"add" | "leave" | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const atEnd = useRef(true);
-  usePolling(reload, 4);
   // Keep the messages on screen while older ones load.
   useEffect(() => { if (fresh) setLatest(fresh); }, [fresh]);
   const data = fresh ?? latest;

@@ -17,7 +17,7 @@ const monthName = (month: string) => new Date(`${month}-01T00:00:00Z`).toLocaleD
 const hourName = (hour: number) => new Date(Date.UTC(2000, 0, 1, hour)).toLocaleTimeString(locale, { hour: "numeric", hour12: true, timeZone: "UTC" });
 
 export function ReportsPage({ me }: { me: Me }) {
-  const { data, error } = useApi<Reports>("/reports");
+  const { data, error } = useApi<Reports>("/reports", { every: 60 });
   if (!data) return <PageLoading error={error} />;
   const { currency } = me.user;
   const has = (key: "payments" | "checkins") => me.user.modules.includes(key);

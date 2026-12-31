@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Bot, Building2, CalendarDays, Clock, CreditCard, Dumbbell, History, IdCard, KanbanSquare, LogIn, MapPin, Megaphone, MessageCircle, Package, ScanLine, ShieldAlert, Tag, UserCog, UserRound, Users, Wallet, type LucideIcon } from "lucide-react";
-import { api, errorText, useApi } from "../api";
+import { api, errorText, LIVE, useApi } from "../api";
 import { isStore } from "../business";
 import { t, tServer } from "../i18n";
 import { Avatar, Button, Card, clock, cn, day, Empty, IconBox, Loading, PageHeader, toast, today, weekday, shiftDay, type Tone } from "../components/ui";
@@ -63,8 +63,9 @@ function byDay(rows: Entry[], timezone: string) {
 
 export function ActivityPage({ me }: { me: Me }) {
   const { timezone } = me.user;
-  const { data, error } = useApi<Entry[]>("/activity");
   const [older, setOlder] = useState<Entry[]>([]);
+  // With older pages below, new lines at the top would leave a gap in between.
+  const { data, error } = useApi<Entry[]>("/activity", { every: older.length ? 0 : LIVE });
   const [ended, setEnded] = useState(false);
   const [group, setGroup] = useState("all");
   const rows = [...(data ?? []), ...older];

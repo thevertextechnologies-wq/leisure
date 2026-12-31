@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { AlertTriangle, Boxes, History, Minus, Package, PackageX, Plus, Shirt, ShoppingCart } from "lucide-react";
 import { DESK, MANAGERS, MONEY, paymentMethods, productTypes, stockKinds, type StockKind } from "../../../shared/config";
-import { api, LIVE, useApi, usePolling } from "../api";
+import { api, useApi } from "../api";
 import { typeKey, typeName } from "../business";
 import { t } from "../i18n";
 import { ImageUpload } from "../components/uploads";
@@ -32,7 +32,6 @@ const matches = (p: Product, filter: Filter) => (filter === "HIDDEN" ? !p.isActi
 
 export function ProductsPage({ me }: { me: Me }) {
   const { data, error, reload } = useApi<Product[]>("/products");
-  usePolling(reload, LIVE);
   const [view, setView] = useState<"products" | "history">("products");
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<Filter>("ALL");
@@ -188,8 +187,7 @@ function StockModal({ product, kind: first, currency, onClose, onSaved }: { prod
 }
 
 function HistoryCard({ me }: { me: Me }) {
-  const { data, error, reload } = useApi<Movement[]>("/stock");
-  usePolling(reload, LIVE);
+  const { data, error } = useApi<Movement[]>("/stock");
   const [kind, setKind] = useState("");
   const [many, setMany] = useState(30);
   const rows = (data ?? []).filter((m) => !kind || m.kind === kind);

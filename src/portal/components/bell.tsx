@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Bell } from "lucide-react";
-import { api, useApi, usePolling } from "../api";
+import { api, useApi } from "../api";
 import { t } from "../i18n";
 import { Link } from "../router";
 import type { Me } from "../types";
@@ -28,10 +28,9 @@ function sentence(n: Notice, own: boolean, currency: string) {
 
 /** News for this person: memberships that end soon, are over, are new or were renewed, and money still open. */
 export function NoticeBell({ me }: { me: Me }) {
-  const { data, reload } = useApi<{ unread: number; notices: Notice[] }>("/notices");
+  const { data, reload } = useApi<{ unread: number; notices: Notice[] }>("/notices", { every: 30, always: true });
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
-  usePolling(reload, 30);
   // What arrives while the portal is open is also said on the screen; what was waiting is counted once per visit.
   const known = useRef<Set<string> | null>(null);
   useEffect(() => {

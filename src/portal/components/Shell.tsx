@@ -142,9 +142,8 @@ function WithBadges({ isTeam, children }: { isTeam: boolean; children: (badges: 
   return isTeam ? <TeamBadges>{children}</TeamBadges> : children({});
 }
 function TeamBadges({ children }: { children: (badges: Record<string, number>) => ReactNode }) {
-  const { data, reload } = useApi<Record<string, number>>("/badges");
+  const { data, reload } = useApi<Record<string, number>>("/badges", { every: 30, always: true });
   const path = usePath();
-  usePolling(reload, 30);
   useEffect(reload, [path, reload]);
   return children(data ?? {});
 }
@@ -244,11 +243,10 @@ function OrganizationTabs({ me, className }: { me: Me; className?: string }) {
 export const CLOCK_EVENT = "leisure:clock";
 
 function ClockButton() {
-  const { data, reload } = useApi<{ open: { clockInAt: string; inLocation: string | null } | null }>("/my/attendance");
+  const { data, reload } = useApi<{ open: { clockInAt: string; inLocation: string | null } | null }>("/my/attendance", { every: 300, always: true });
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(Date.now());
   const open = data?.open;
-  usePolling(reload, 300);
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 30_000);
     return () => clearInterval(timer);
@@ -278,9 +276,9 @@ function ClockButton() {
 
 /** The owner's way to the QR code. Once the phone is linked it opens the chats. */
 function WhatsAppButton({ path }: { path: string }) {
-  const { data, reload } = useApi<{ linked: boolean }>("/whatsapp/link");
+  const { data, reload } = useApi<{ linked: boolean }>("/whatsapp/link", { every: 0 });
   const here = path === "/whatsapp" || path.startsWith("/whatsapp/");
-  usePolling(reload, here && !data?.linked ? 4 : 60);
+  usePolling(reload, here && !data?.linked ? 4 : 60, true);
   if (!data) return null;
   const label = data.linked ? t("WhatsApp is linked") : t("Link WhatsApp");
   return (

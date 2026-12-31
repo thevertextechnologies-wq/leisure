@@ -134,7 +134,7 @@ export function Assistant({ me, onClose }: { me: Me; onClose: () => void }) {
         <div ref={end} />
       </div>
 
-      <form className="flex items-end gap-2 border-t border-line p-3" onSubmit={(e) => { e.preventDefault(); ask(text); }}>
+      <form data-live="assistant" className="flex items-end gap-2 border-t border-line p-3" onSubmit={(e) => { e.preventDefault(); ask(text); }}>
         <textarea
           ref={box} aria-label={t("Ask the assistant")} placeholder={t("Ask anything, in any language")} rows={1} maxLength={3000} value={text} dir="auto" onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); ask(text); } }}

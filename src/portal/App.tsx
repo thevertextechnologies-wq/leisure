@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useState, type ComponentType } from "react";
 import { t } from "./i18n";
-import { api, errorText, prefetch, RequestError, setCompanyId } from "./api";
+import { api, errorText, prefetch, RequestError, setCompanyId, usePolling } from "./api";
+import { isEditing } from "./editing";
 import { Backdrop, canOpen, screenData, Shell } from "./components/Shell";
 import { setBusiness } from "./business";
 import { setCalendarZone } from "./components/calendar";
@@ -91,6 +92,14 @@ export function App() {
     }
   }, []);
   useEffect(() => void load(), [load]);
+  // A new role, name or module reaches an open portal too.
+  const refresh = useCallback(() => void api<Me>("GET", "/auth/me").then((next) => {
+    if (isEditing()) return;
+    setBusiness(next.user.kind);
+    setCalendarZone(next.user.timezone);
+    setMe((old) => (JSON.stringify(old) === JSON.stringify(next) ? old : next));
+  }, () => {}), []);
+  usePolling(refresh, me ? 60 : 0);
 
   if (error && !me) return <main className="mx-auto max-w-md p-8 text-center"><Loading error={error} /><Button className="mt-4" onClick={load}>{t("Try again")}</Button></main>;
   if (me === undefined) return <Starting />;

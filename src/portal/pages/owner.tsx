@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Archive, Plus, Tag } from "lucide-react";
 import { MANAGERS, subscriptionTerms, termName } from "../../../shared/config";
-import { api, LIVE, useApi, usePolling } from "../api";
+import { api, useApi } from "../api";
 import { t } from "../i18n";
 import { ClientsGraphs } from "../components/client-graphs";
 import { Avatar, Badge, Button, Card, cn, ConfirmModal, day, Empty, Field, Form, Input, KindBadge, Loading, minor, Modal, money, months, PageHeader, planLabel, Select, StateBadge } from "../components/ui";
@@ -84,8 +84,7 @@ function matches(c: ClientRow, filter: Filter) {
 }
 
 export function ClientsPage({ me, onAdd }: { me: Me; onAdd: () => void }) {
-  const { data, error, reload } = useApi<ClientRow[]>("/clients");
-  usePolling(reload, LIVE);
+  const { data, error } = useApi<ClientRow[]>("/clients");
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<Filter>("ALL");
   const q = search.trim().toLowerCase();

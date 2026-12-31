@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { ClipboardList, Clock, ScanLine, Users } from "lucide-react";
 import { DESK, MANAGERS, type Role } from "../../../shared/config";
-import { api, useApi, usePolling } from "../api";
+import { api, useApi } from "../api";
 import { t } from "../i18n";
 import { CLOCK_EVENT } from "../components/Shell";
 import { MonthInput } from "../components/calendar";
@@ -109,8 +109,7 @@ function ClientAttendance({ me }: { me: Me }) {
   const [month, setMonth] = useState(today(timezone).slice(0, 7));
   const [client, setClient] = useState("");
   const [search, setSearch] = useState("");
-  const { data, error, reload } = useApi<VisitMonth>(`/checkins/month?month=${month}${client ? `&client=${client}` : ""}`);
-  usePolling(reload, 60);
+  const { data, error } = useApi<VisitMonth>(`/checkins/month?month=${month}${client ? `&client=${client}` : ""}`);
   const people = useKept(data?.clients);
   const chosen = people?.find((c) => c.id === client);
   const total = chosen ? chosen.visits : people?.reduce((sum, c) => sum + c.visits, 0) ?? 0;
