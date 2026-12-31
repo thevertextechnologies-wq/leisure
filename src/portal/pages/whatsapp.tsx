@@ -4,6 +4,7 @@ import { renderSVG } from "uqr";
 import { reminderTimes } from "../../../shared/whatsapp";
 import { api, useApi, usePolling } from "../api";
 import { t, tServer } from "../i18n";
+import { inApp } from "../native";
 import { Composer } from "../components/messages";
 import { Alert, Avatar, Badge, Button, Card, Checkbox, cn, ConfirmModal, dateTime, day, Empty, Field, Form, Input, Loading, minor, PageHeader, Segmented, Select } from "../components/ui";
 import { Link, navigate } from "../router";
@@ -31,13 +32,20 @@ export function WhatsAppPage({ me, chatId }: { me: Me; chatId?: string }) {
       <div className={cn(chatId && "max-md:hidden")}>
         <PageHeader title="WhatsApp" subtitle={t("Only the owner sees this page")} action={linked && <Segmented label={t("View")} options={[["chats", t("Chats")], ["reminders", t("Reminders")], ["phone", t("Phone")]] as const} value={view} onChange={(next) => { setView(next); if (chatId) navigate("/whatsapp"); }} />} />
       </div>
-      {!data ? <Loading error={error} /> : !linked ? <div className="grid items-start gap-5 lg:grid-cols-2"><LinkCard state={data} onChanged={reload} /><Reminders me={me} state={data} onChanged={reload} /></div>
+      {!data ? <Loading error={error} /> : !linked ? <div className="grid items-start gap-5 lg:grid-cols-2">{inApp ? <LinkOnWebsite /> : <LinkCard state={data} onChanged={reload} />}<Reminders me={me} state={data} onChanged={reload} /></div>
         : view === "chats" ? <Chats me={me} chatId={chatId} state={data} />
         : view === "reminders" ? <Reminders me={me} state={data} onChanged={reload} wide />
         : <PhoneCard state={data} onChanged={reload} />}
     </>
   );
 }
+
+/** The app shows the chats, but the phone is linked on the website only. */
+const LinkOnWebsite = () => (
+  <Card title={t("WhatsApp is not linked")} icon={<Smartphone size={16} />} tone="dark">
+    <p className="text-sm">{t("Open the portal in a browser on a computer and link WhatsApp there. After that, the chats and reminders appear here.")}</p>
+  </Card>
+);
 
 function LinkCard({ state, onChanged }: { state: State; onChanged: () => void }) {
   const [busy, setBusy] = useState(false);
@@ -85,7 +93,7 @@ function PhoneCard({ state, onChanged }: { state: State; onChanged: () => void }
           <p className="text-xl font-bold tabular-nums"><bdi dir="ltr">+{state.number}</bdi></p>
           <p className="mt-1.5 flex flex-wrap items-center gap-2 text-sm text-muted">{state.status === "CONNECTED" ? <Badge tone="green">{t("Connected")}</Badge> : <Badge tone="gold">{t("Connecting again…")}</Badge>}{state.connectedAt && t("Since {date}", { date: day(state.connectedAt.slice(0, 10)) })}</p>
         </div>
-        <Button variant="danger" onClick={() => setEnding(true)}><Unplug size={16} /> {t("Unlink")}</Button>
+        {!inApp && <Button variant="danger" onClick={() => setEnding(true)}><Unplug size={16} /> {t("Unlink")}</Button>}
       </div>
       <p className="mt-5 text-sm text-muted">{t("Only chats with your clients come here. Your other chats, groups and calls stay on your phone and are not saved.")}</p>
       {ending && <ConfirmModal title={t("Unlink WhatsApp")} done={t("WhatsApp is being unlinked")} confirmLabel={t("Unlink")} message={t("Clients get no more reminders, and new messages no longer arrive here. The chats so far stay.")} onClose={() => setEnding(false)} onConfirm={async () => { await api("DELETE", "/whatsapp/link"); setEnding(false); onChanged(); }} />}

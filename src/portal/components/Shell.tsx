@@ -5,6 +5,7 @@ import { api, errorText, prefetch, useApi, usePolling } from "../api";
 import { isStore, roleName } from "../business";
 import { currentPosition } from "../geo";
 import { language, type Language, languages, setLanguage, t } from "../i18n";
+import { inApp } from "../native";
 import { Link, usePath } from "../router";
 import type { Me } from "../types";
 import { Assistant } from "./assistant";
@@ -279,7 +280,8 @@ function WhatsAppButton({ path }: { path: string }) {
   const { data, reload } = useApi<{ linked: boolean }>("/whatsapp/link", { every: 0 });
   const here = path === "/whatsapp" || path.startsWith("/whatsapp/");
   usePolling(reload, here && !data?.linked ? 4 : 60, true);
-  if (!data) return null;
+  // The app shows the chats; linking is done on the website.
+  if (!data || (inApp && !data.linked)) return null;
   const label = data.linked ? t("WhatsApp is linked") : t("Link WhatsApp");
   return (
     <Link href="/whatsapp" onPointerEnter={() => warm("/whatsapp")} aria-label={label} title={label} aria-current={here ? "page" : undefined} className={buttonClass("green", "relative shrink-0 max-xl:size-10 max-xl:p-0!")}>

@@ -23,6 +23,8 @@ export const texts: Dictionary = {
   "Home": "الرئيسية",
   "In which month your clients joined.": "الشهر الذي انضم فيه عملاؤك.",
   "Link WhatsApp": "ربط واتساب",
+  "Open the portal in a browser on a computer and link WhatsApp there. After that, the chats and reminders appear here.": "افتح البوابة في متصفح على الكمبيوتر واربط واتساب هناك. بعد ذلك تظهر المحادثات والتذكيرات هنا.",
+  "WhatsApp is not linked": "واتساب غير مرتبط",
   "WhatsApp is linked": "واتساب مرتبط",
   "Link your WhatsApp": "اربط واتساب",
   "Link your phone once with a QR code. Clients get a reminder one day before their payment, and you answer them from here.": "اربط هاتفك مرة واحدة برمز QR. يصل العملاء تذكير قبل يوم من موعد الدفع، وترد عليهم من هنا.",

@@ -1,3 +1,5 @@
+import { inApp, saveInApp } from "./native";
+
 /** Saves a part of the page as an A4 PDF. It is drawn as a picture, so every language, colour and photo looks the same as on the screen. */
 
 /** A4 in points, with a small margin. */
@@ -43,7 +45,9 @@ export async function downloadPdf(element: HTMLElement, name: string) {
   const canvas = await domToCanvas(element, { scale: SCALE, backgroundColor: "#ffffff", style: { margin: "0", boxShadow: "none", animation: "none" } });
   const jpeg = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/jpeg", 0.93));
   if (!jpeg) throw new Error("The picture is empty");
-  const url = URL.createObjectURL(pdfWithPicture(new Uint8Array(await jpeg.arrayBuffer()), canvas.width, canvas.height));
+  const pdf = pdfWithPicture(new Uint8Array(await jpeg.arrayBuffer()), canvas.width, canvas.height);
+  if (inApp) return saveInApp(pdf, name);
+  const url = URL.createObjectURL(pdf);
   const link = document.createElement("a");
   link.href = url;
   link.download = name;

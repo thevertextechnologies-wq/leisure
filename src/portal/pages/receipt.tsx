@@ -5,6 +5,7 @@ import { DESK, paymentMethods } from "../../../shared/config";
 import { useApi } from "../api";
 import { t } from "../i18n";
 import { Avatar, Button, buttonClass, cn, day, KindBadge, Loading, minor, planLabel, thumbnail, toast } from "../components/ui";
+import { printPage } from "../native";
 import { downloadPdf } from "../pdf";
 import { Link } from "../router";
 import type { Kind, Me, Payment } from "../types";
@@ -45,7 +46,7 @@ export function ReceiptPage({ me, id }: { me: Me; id: string }) {
   }
   return (
     <>
-      <div className="no-print mb-5 flex flex-wrap justify-between gap-3"><span className="flex flex-wrap gap-2"><Button onClick={() => window.history.back()}>{t("Back")}</Button>{DESK.includes(me.user.role) && <Link href={`/clients/${data.clientId}`} className={buttonClass()}>{t("Open the client")}</Link>}</span><span className="flex flex-wrap gap-2"><Button onClick={() => window.print()}><Printer size={16} /> {t("Print")}</Button><Button variant="primary" disabled={saving} onClick={save}><Download size={16} /> {saving ? t("Please wait…") : t("Download PDF")}</Button></span></div>
+      <div className="no-print mb-5 flex flex-wrap justify-between gap-3"><span className="flex flex-wrap gap-2"><Button onClick={() => window.history.back()}>{t("Back")}</Button>{DESK.includes(me.user.role) && <Link href={`/clients/${data.clientId}`} className={buttonClass()}>{t("Open the client")}</Link>}</span><span className="flex flex-wrap gap-2"><Button onClick={printPage}><Printer size={16} /> {t("Print")}</Button><Button variant="primary" disabled={saving} onClick={save}><Download size={16} /> {saving ? t("Please wait…") : t("Download PDF")}</Button></span></div>
       <div className={saving ? "overflow-hidden" : undefined}>
       <div className="@container mx-auto max-w-2xl print:max-w-none" style={saving ? { width: "42rem", maxWidth: "none" } : undefined}>
       <article ref={page} className="print-color overflow-hidden rounded-3xl border border-navy/10 bg-silk text-sm shadow-[0_30px_70px_-30px_rgb(26_31_41/0.45)] print:rounded-2xl print:shadow-none">

@@ -23,6 +23,8 @@ export const texts: Dictionary = {
   "Home": "होम",
   "In which month your clients joined.": "आपके क्लाइंट किस महीने में शामिल हुए।",
   "Link WhatsApp": "WhatsApp लिंक करें",
+  "Open the portal in a browser on a computer and link WhatsApp there. After that, the chats and reminders appear here.": "कंप्यूटर के ब्राउज़र में पोर्टल खोलें और वहाँ WhatsApp लिंक करें। उसके बाद चैट और रिमाइंडर यहाँ दिखेंगे।",
+  "WhatsApp is not linked": "WhatsApp लिंक नहीं है",
   "WhatsApp is linked": "WhatsApp लिंक है",
   "Link your WhatsApp": "अपना WhatsApp लिंक करें",
   "Link your phone once with a QR code. Clients get a reminder one day before their payment, and you answer them from here.": "एक बार QR कोड से अपना फ़ोन लिंक करें। क्लाइंट को भुगतान से एक दिन पहले याद दिलाया जाता है, और आप यहीं से जवाब देते हैं।",
