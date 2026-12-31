@@ -6,6 +6,10 @@ import { language, locale, t } from "../i18n";
 import type { Kind, Membership, Period } from "../types";
 import { FieldLabel, SuggestInput } from "./suggest";
 
+const phone = window.matchMedia?.("(max-width: 639px)");
+/** Whether the window is as narrow as a phone; follows when it is turned. */
+export const usePhone = () => useSyncExternalStore((changed) => { phone?.addEventListener("change", changed); return () => phone?.removeEventListener("change", changed); }, () => !!phone?.matches);
+
 export const cn = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(" ");
 export const money = (amount: number, currency: string) => `${currency} ${amount.toLocaleString("en-US")}`;
 export const monthName = new Intl.DateTimeFormat(language === "en" ? "en-US" : locale, { month: "short", timeZone: "UTC" });
@@ -200,7 +204,8 @@ export function Form({ onSubmit, submitLabel, children, footer, done }: { done?:
     <form onSubmit={submit} className="space-y-4">
       {children}
       {error && <Alert>{error}</Alert>}
-      <div className="flex flex-wrap justify-end gap-2">
+      {/* In a long form on a phone the buttons stay in sight. */}
+      <div className="flex flex-wrap justify-end gap-2 max-sm:in-[dialog]:sticky max-sm:in-[dialog]:-bottom-5 max-sm:in-[dialog]:z-10 max-sm:in-[dialog]:-mx-5 max-sm:in-[dialog]:-mb-5 max-sm:in-[dialog]:border-t max-sm:in-[dialog]:border-line max-sm:in-[dialog]:bg-silk max-sm:in-[dialog]:px-5 max-sm:in-[dialog]:py-3">
         {footer}
         <Button type="submit" variant="primary" disabled={busy}>{busy ? t("Please wait…") : submitLabel}</Button>
       </div>
@@ -216,7 +221,7 @@ export function Modal({ title, onClose, children, wide }: { title: string; onClo
     if (dialog && !dialog.open) dialog.showModal();
   }, []);
   return (
-    <dialog ref={ref} aria-label={title} onCancel={(e) => { e.preventDefault(); onClose(); }} className={cn("max-h-[92dvh] max-w-none overflow-y-auto rounded-[1.75rem] bg-silk p-5 text-ink shadow-2xl sm:p-7", wide ? "w-[min(56rem,calc(100vw-1.5rem))]" : "w-[min(40rem,calc(100vw-1.5rem))]")}>
+    <dialog ref={ref} aria-label={title} onCancel={(e) => { e.preventDefault(); onClose(); }} className={cn("max-h-[92dvh] max-w-none overflow-y-auto max-sm:scroll-pb-20 rounded-[1.75rem] bg-silk p-5 text-ink shadow-2xl sm:p-7", wide ? "w-[min(56rem,calc(100vw-1.5rem))]" : "w-[min(40rem,calc(100vw-1.5rem))]")}>
       <header className="mb-5 flex items-center justify-between gap-3">
         <h2 className="min-w-0 break-words text-xl font-bold">{title}</h2>
         <button type="button" onClick={onClose} aria-label={t("Close")} className="grid size-10 shrink-0 place-items-center rounded-full bg-navy/5 hover:bg-gold-soft"><X size={18} /></button>

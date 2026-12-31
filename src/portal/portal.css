@@ -108,7 +108,7 @@
   :lang(ar) :is(h1, h2, p, .truncate), :lang(ur) :is(h1, h2, p, .truncate), :lang(hi) :is(h1, h2, p, .truncate) { line-height: 1.55; }
   input:is([type="email"], [type="tel"], [type="password"]) { direction: ltr; }
   /* Text links are easy to hit with a finger: more room to press, without moving anything. */
-  @media (pointer: coarse) { main :is(a, button)[class*="hover:underline"] { padding-block: 0.65rem; margin-block: -0.65rem; } }
+  @media (pointer: coarse) { main :is(a, button)[class*="hover:underline"] { padding: 0.8rem 0.5rem; margin: -0.8rem -0.5rem; } }
   [dir="rtl"] input:is([type="email"], [type="tel"], [type="password"]) { text-align: right; }
   dialog { margin: auto; }
   dialog[open] { animation: var(--animate-pop); }

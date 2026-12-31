@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Activity, BarChart3, Building2, CalendarDays, ChevronDown, Clock, Compass, CreditCard, Dumbbell, IdCard, KanbanSquare, LayoutDashboard, Languages, LogOut, MapPin, Megaphone, Menu, MessagesSquare, Plus, ScanLine, Settings, Sparkles, Tags, TicketCheck, UserCog, Users, Pencil, Package } from "lucide-react";
-import { businessKinds, COACHES, countries, DESK, MANAGERS, MONEY, REPORTS, TEAM, type BusinessKind, type ModuleKey, type Role } from "../../../shared/config";
+import { appName, businessKinds, COACHES, countries, DESK, MANAGERS, MONEY, REPORTS, TEAM, type BusinessKind, type ModuleKey, type Role } from "../../../shared/config";
 import { api, errorText, prefetch, useApi, usePolling } from "../api";
 import { isStore, roleName } from "../business";
 import { currentPosition } from "../geo";
@@ -99,14 +99,17 @@ export function Shell({ me, children }: { me: Me; children: ReactNode }) {
       <header className="no-print sticky top-0 z-20 px-3 pt-3 sm:px-5 lg:px-6">
         <div className="glass flex items-center gap-2 rounded-full p-1.5">
           <button type="button" data-tour="menu" onClick={() => setMenu(true)} aria-label={t("Open menu")} className="grid size-10 shrink-0 place-items-center rounded-full hover:bg-gold-soft lg:hidden"><Menu size={20} /></button>
-          <div className="min-w-0 flex-1"><span className="block truncate px-1 text-sm font-semibold lg:hidden">{me.user.companyName}</span><OrganizationTabs me={me} className="max-lg:hidden" /></div>
+          <div className="min-w-0 flex-1">{/* A phone has no room for the name: it is in the menu, and on the tabs below. */}
+            <img src="/favicon.svg" alt={appName} className="size-9 max-[349px]:hidden sm:hidden" />
+            <span className="block truncate px-1 text-sm font-semibold max-sm:hidden lg:hidden">{me.user.companyName}</span><OrganizationTabs me={me} className="max-lg:hidden" /></div>
           {isTeam ? me.user.modules.includes("attendance") && <ClockButton /> : me.user.modules.includes("checkins") && <CheckInButton />}
           {isTeam && me.assistant && me.user.modules.includes("assistant") && <Button data-tour="ai" variant="dark" aria-expanded={assistant} onClick={() => setAssistant(!assistant)} aria-label={t("AI assistant")} className="max-sm:size-10 max-sm:p-0!"><Sparkles size={16} className="text-gold" /><span className="max-sm:hidden">{t("Ask AI")}</span></Button>}
           {me.user.modules.includes("clients") && <span data-tour="bell"><NoticeBell me={me} /></span>}
           <ProfileMenu me={me} onTour={() => { setMenu(false); setAssistant(false); setTour(true); }} />
         </div>
-        <OrganizationTabs me={me} className="mt-2 lg:hidden" />
       </header>
+      {/* On a phone it scrolls away with the page: only the bar stays on top. */}
+      <OrganizationTabs me={me} className="no-print mx-3 mt-2 sm:mx-5 lg:hidden" />
       {assistant && <Assistant me={me} onClose={() => setAssistant(false)} />}
       {tour && <Tour me={me} onClose={() => setTour(false)} />}
       <main className="mx-auto max-w-7xl px-3 pb-10 pt-6 sm:px-5 lg:px-6">{children}</main>
@@ -160,20 +163,21 @@ function Groups({ groups, path, onNavigate, badges }: { groups: { title: string;
   ));
 }
 
-/** One tab per organization. Only the owner can add more. */
+const hasTabs = (me: Me) => me.user.role === "OWNER" || me.organizations.length > 1;
+/** One tab per organization. Only the owner can add more. On a phone they share the width. */
 function OrganizationTabs({ me, className }: { me: Me; className?: string }) {
   const [adding, setAdding] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const isOwner = me.user.role === "OWNER";
-  if (!isOwner && me.organizations.length < 2) return null;
+  if (!hasTabs(me)) return null;
   return (
-    <div className={cn("no-scrollbar flex items-center gap-1.5 overflow-x-auto p-0.5", className)}>
-      <div role="group" aria-label={t("Organization")} className="glass-inset flex shrink-0 rounded-full p-1">
+    <div className={cn("flex items-center gap-1.5 p-0.5 max-sm:gap-0.5", className)}>
+      <div role="group" aria-label={t("Organization")} className="glass-inset flex min-w-0 rounded-full p-1 max-sm:flex-1">
         {me.organizations.map((org) => (
           <button
-            key={org.membershipId} type="button" aria-pressed={org.isActive}
+            key={org.membershipId} type="button" dir="auto" aria-pressed={org.isActive}
             onClick={() => !org.isActive && api("POST", "/organizations/switch", { membershipId: org.membershipId }).then(() => { toastAfterReload(t("You are now in {name}", { name: org.name })); openHome(); }, (e) => toast(errorText(e), true))}
-            className={cn("min-h-8 max-w-48 truncate rounded-full px-4 text-sm font-semibold transition", org.isActive ? "bg-navy text-silk shadow-md" : "text-muted hover:text-ink")}
+            className={cn("min-h-9 min-w-0 max-w-48 truncate rounded-full px-4 text-sm font-semibold transition max-sm:flex-1 max-sm:px-3 lg:min-h-8", org.isActive ? "bg-navy text-silk shadow-md" : "text-muted hover:text-ink")}
           >{org.name}</button>
         ))}
       </div>
@@ -261,8 +265,8 @@ function ProfileMenu({ me, onTour }: { me: Me; onTour: () => void }) {
   }, [open]);
   return (
     <div ref={box} data-tour="account" className="relative" onKeyDown={(e) => e.key === "Escape" && setOpen(false)}>
-      <button type="button" aria-expanded={open} aria-label={t("Your account")} onClick={() => setOpen(!open)} className="flex items-center gap-2 rounded-full p-0.5 pe-2 hover:bg-gold-soft">
-        <Avatar name={me.user.name} url={me.user.photoUrl} size="size-9" /><span className="max-w-32 truncate text-sm font-semibold max-md:hidden">{me.user.name}</span><ChevronDown size={15} />
+      <button type="button" aria-expanded={open} aria-label={t("Your account")} onClick={() => setOpen(!open)} className="flex items-center gap-2 rounded-full p-0.5 hover:bg-gold-soft sm:pe-2">
+        <Avatar name={me.user.name} url={me.user.photoUrl} size="size-9" /><span className="max-w-32 truncate text-sm font-semibold max-md:hidden">{me.user.name}</span><ChevronDown size={15} className="max-sm:hidden" />
       </button>
       {open && (
         <div className="absolute end-0 top-full mt-3 w-64 animate-pop rounded-3xl bg-silk p-2 shadow-2xl ring-1 ring-navy/10">
@@ -278,7 +282,7 @@ function ProfileMenu({ me, onTour }: { me: Me; onTour: () => void }) {
 }
 
 export const LanguageSelect = ({ className }: { className?: string }) => (
-  <select aria-label={t("Language")} value={language} onChange={(e) => setLanguage(e.target.value as Language)} className={cn("min-h-10 bg-transparent font-semibold outline-none", className)}>
+  <select aria-label={t("Language")} value={language} onChange={(e) => setLanguage(e.target.value as Language)} className={cn("min-h-10 bg-transparent font-semibold outline-none max-sm:text-base", className)}>
     {Object.entries(languages).map(([key, name]) => <option key={key} value={key} lang={key}>{name}</option>)}
   </select>
 );

@@ -5,7 +5,7 @@ import { LIVE, useApi, usePolling } from "../api";
 import { typeName } from "../business";
 import { locale, t, tServer } from "../i18n";
 import { BriefCard } from "../components/assistant";
-import { asParts, chartColors, Columns, DayChart, Donut, Hint, stateColors, type Part } from "../components/charts";
+import { asParts, chartColors, Columns, DayChart, Donut, Hint, PieTile, stateColors, type Part } from "../components/charts";
 import { membershipParts, monthLabel } from "../components/client-graphs";
 import { Button, buttonClass, Card, clock, cn, CountUp, Empty, IconBox, PageLoading, planLabel, weekday, type Tone, toneClass } from "../components/ui";
 import { Link } from "../router";
@@ -92,11 +92,10 @@ export function DashboardPage({ me, onAddClient }: { me: Me; onAddClient: () => 
   const cash = (n: number) => (n / 100).toLocaleString("en-US", n >= 10_000_000 ? { notation: "compact" } : { maximumFractionDigits: 2 });
   const wide = (title: string, hint: string, icon: ReactNode, tone: Tone, children: ReactNode, action?: ReactNode) => (last: boolean) => <Card title={title} icon={icon} tone={tone} action={action} className={last ? "lg:col-span-2" : undefined}><Hint>{hint}</Hint>{children}</Card>;
   const pie = (title: string, icon: ReactNode, tone: Tone, parts: Part[], total: string, empty: string, action?: ReactNode, format?: (n: number) => string) => (
-    <section key={title} className={cn("tone-tile flex min-w-40 flex-1 snap-start flex-col rounded-2xl p-2.5 lg:min-w-0 2xl:p-4", toneClass[tone])}>
-      <header className="mb-2 flex min-h-24 flex-col items-center gap-1.5 text-center"><IconBox filled tone={tone} className="size-7">{icon}</IconBox><h2 className="max-w-full break-words text-sm font-semibold leading-tight">{title}</h2></header>
-      <Donut small parts={parts} total={total} empty={empty} format={format} />
+    <PieTile key={title} title={title} icon={icon} tone={tone} className="min-w-40 flex-1 snap-start lg:min-w-0 2xl:p-4">
+      <Donut parts={parts} total={total} empty={empty} format={format} />
       {action && <p className="mt-auto pt-2 text-center text-xs">{action}</p>}
-    </section>
+    </PieTile>
   );
   const perDay = (rows: PerDay, name: string, color: string) => <Columns label={name} series={[{ name, color }]} rows={rows.map((d) => ({ label: shortDay(d.day), title: weekday(d.day), values: [d.count] }))} />;
   const inMoney = (n: number) => `${currency} ${n.toLocaleString("en-US")}`;

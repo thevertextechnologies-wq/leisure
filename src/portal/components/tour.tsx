@@ -68,54 +68,62 @@ const find = (name: string) =>
     return r.width > 0 && r.height > 0 && r.right > 0 && r.left < innerWidth && getComputedStyle(e).visibility !== "hidden";
   });
 
-/** Follows the part while the page loads, scrolls and changes size. Null: nothing to light up (yet). */
-function useSpot(step: Step | undefined): Box | null {
+/** The card stands at the bottom, always in the same place. The page scrolls so that the lit part is above it. */
+const EDGE = 12;
+const BAR = 96;
+
+/** Finds the part once the page stands still, brings it into view, and then holds it there. Null: nothing to light up (yet). */
+function useSpot(step: Step | undefined, cardHeight: () => number): Box | null {
   const [spot, setSpot] = useState<Box | null>(null);
   useEffect(() => {
     if (!step?.at) return setSpot(null);
     let frame = 0;
     let seen: HTMLElement | undefined;
-    let last = "";
-    const started = performance.now();
+    let shown = false;
+    let last = { top: 0, scroll: 0, key: "" };
+    let still = performance.now();
+    let found = still;
+    const started = still;
     const follow = () => {
-      const target = window.location.pathname === (step.href ?? window.location.pathname) ? find(step.at!) : undefined;
-      if (target) {
-        const r = target.getBoundingClientRect();
-        if (target !== seen) {
-          seen = target;
-          // Parts of the bars stay where they are; the rest is brought into view, with room for the card.
-          if (!target.closest("aside, header.sticky")) scrollBy({ top: r.top - (isPhone() ? 130 : Math.max(100, Math.min(170, innerHeight - r.height - 330))), behavior: "instant" });
-        }
-        const key = [r.top, r.left, r.width, r.height].map(Math.round).join();
-        if (key !== last) {
-          last = key;
-          setSpot({ top: r.top, left: r.left, width: r.width, height: r.height });
-        }
-      } else if (last || performance.now() - started > 2500) {
-        last = "";
-        setSpot(null);
-      }
       frame = requestAnimationFrame(follow);
+      const now = performance.now();
+      const target = window.location.pathname === (step.href ?? window.location.pathname) ? find(step.at!) : undefined;
+      if (!target) {
+        // A page that is loading swaps its parts: the light waits a moment before it goes out.
+        if (now - (shown ? found : started) > (shown ? 600 : 2500)) { shown = false; setSpot(null); }
+        return;
+      }
+      found = now;
+      if (target !== seen) { seen = target; still = now; last = { top: 0, scroll: 0, key: "" }; }
+      const fixed = !!target.closest("aside, header.sticky");
+      let r = target.getBoundingClientRect();
+      const key = [r.top + window.scrollY, r.left, r.width, r.height].map(Math.round).join();
+      if (key !== last.key) still = now;
+      if (!shown) {
+        last = { top: r.top, scroll: window.scrollY, key };
+        if (now - still < 200 && now - started < 2000) return;
+        const free = innerHeight - cardHeight() - EDGE * 3;
+        if (!fixed && (r.top < BAR || r.bottom > free)) scrollBy({ top: r.top - BAR - 12, behavior: "instant" });
+        shown = true;
+      } else if (key === last.key && r.top === last.top) return;
+      // Something above it grew while the page was loading: the part stays where it was.
+      else if (!fixed && window.scrollY === last.scroll && Math.abs(r.top - last.top) > 2) scrollBy({ top: r.top - last.top, behavior: "instant" });
+      r = target.getBoundingClientRect();
+      last = { top: r.top, scroll: window.scrollY, key: [r.top + window.scrollY, r.left, r.width, r.height].map(Math.round).join() };
+      setSpot({ top: r.top, left: r.left, width: r.width, height: r.height });
     };
     follow();
     return () => cancelAnimationFrame(frame);
-  }, [step]);
+  }, [step, cardHeight]);
   return spot;
 }
 
-const GAP = 14;
-/** Below the lit part, else above it, else beside it, else over its lower edge. On a phone always at the bottom, or on top when the part is low. */
-function place(spot: Box | null, card: { width: number; height: number }): CSSProperties {
-  const middle = { left: (innerWidth - card.width) / 2, top: (innerHeight - card.height) / 2 };
-  if (!spot) return isPhone() ? { ...middle, top: innerHeight - card.height - 12 } : middle;
-  if (isPhone()) return { left: middle.left, top: spot.top > innerHeight / 2 ? 12 : innerHeight - card.height - 12 };
-  const left = Math.max(12, Math.min(isRtl ? spot.left + spot.width - card.width : spot.left, innerWidth - card.width - 12));
-  const top = Math.max(12, Math.min(spot.top, innerHeight - card.height - 12));
-  if (spot.top + spot.height + GAP * 2 + card.height <= innerHeight) return { left, top: spot.top + spot.height + GAP };
-  if (spot.top - GAP * 2 - card.height >= 0) return { left, top: spot.top - GAP - card.height };
-  if (spot.left + spot.width + GAP * 2 + card.width <= innerWidth) return { left: spot.left + spot.width + GAP, top };
-  if (spot.left - GAP * 2 - card.width >= 0) return { left: spot.left - GAP - card.width, top };
-  return { left: innerWidth - card.width - 24, top: innerHeight - card.height - 24 };
+/** At the bottom in the middle. On top only when the part itself is at the very end of a page. Measured from the bottom, so a longer text does not move the buttons. */
+function place(spot: Box | null, card: { width: number; height: number }, centre: boolean): CSSProperties {
+  const left = (innerWidth - card.width) / 2;
+  if (centre) return { left, bottom: Math.max(EDGE, (innerHeight - card.height) / 2) };
+  const covered = spot && spot.top > innerHeight - card.height - 60 && spot.left < left + card.width && spot.left + spot.width > left;
+  return { left, bottom: covered ? innerHeight - card.height - EDGE : isPhone() ? EDGE : EDGE * 2 };
 }
 
 /** Lights up the real parts of the app one after the other and explains them. */
@@ -124,9 +132,10 @@ export function Tour({ me, onClose }: { me: Me; onClose: () => void }) {
   /** -1 is the welcome, steps.length the end. */
   const [index, setIndex] = useState(-1);
   const step: Step | undefined = steps[index];
-  const spot = useSpot(step);
   const dialog = useRef<HTMLDialogElement>(null);
   const card = useRef<HTMLDivElement>(null);
+  const [cardHeight] = useState(() => () => card.current?.offsetHeight ?? 0);
+  const spot = useSpot(step, cardHeight);
   const [style, setStyle] = useState<CSSProperties>({ visibility: "hidden" });
   const move = (by: number) => setIndex((i) => Math.min(steps.length, Math.max(-1, i + by)));
   const open = (href: string) => { onClose(); navigate(href); };
@@ -140,23 +149,27 @@ export function Tour({ me, onClose }: { me: Me; onClose: () => void }) {
     card.current?.querySelector<HTMLElement>("[data-next]")?.focus({ preventScroll: true });
   }, [step, index]);
   useLayoutEffect(() => {
-    const settle = () => card.current && setStyle(place(spot, { width: card.current.offsetWidth, height: card.current.offsetHeight }));
+    const settle = () => card.current && setStyle(place(spot, { width: card.current.offsetWidth, height: card.current.offsetHeight }, !step));
     settle();
     window.addEventListener("resize", settle);
     return () => window.removeEventListener("resize", settle);
-  }, [spot, index]);
+  }, [spot, index, step]);
 
   const chapters = [...new Set(steps.map((s) => s.chapter))].map((name) => {
     const first = steps.findIndex((s) => s.chapter === name);
     const count = steps.filter((s) => s.chapter === name).length;
     return { name, first, done: Math.min(1, Math.max(0, (index + 1 - first) / count)) };
   });
-  // The light keeps a margin, and stays inside the window and clear of the card on a phone.
+  // The light keeps a margin, and stays inside the window and clear of the card.
   const light = spot && (() => {
     const top = Math.max(6, spot.top - 8);
     const left = Math.max(6, spot.left - 8);
-    const floor = isPhone() && spot.top <= innerHeight / 2 ? innerHeight - (card.current?.offsetHeight ?? 0) - 26 : innerHeight - 6;
-    return { top, left, width: Math.min(innerWidth - 6, spot.left + spot.width + 8) - left, height: Math.max(24, Math.min(floor, spot.top + spot.height + 8) - top) };
+    const right = Math.min(innerWidth - 6, spot.left + spot.width + 8);
+    const side = (innerWidth - (card.current?.offsetWidth ?? 0)) / 2;
+    const under = right > side && left < innerWidth - side;
+    const cardTop = innerHeight - cardHeight() - (isPhone() ? 26 : 38);
+    const floor = under && top < cardTop - 24 ? cardTop : innerHeight - 6;
+    return { top, left, width: right - left, height: Math.max(24, Math.min(floor, spot.top + spot.height + 8) - top) };
   })();
   const actions: [string, string, typeof MapPin][] = isStore() ? [...(me.user.role === "OWNER" ? [["/settings/location", t("Set your office location"), MapPin] as [string, string, typeof MapPin]] : []), ...(DESK.includes(me.user.role) ? [["/products", t("Add your products"), Package] as [string, string, typeof MapPin]] : []), ...(canOpen(me, "/staff") ? [["/staff", t("Add your team"), UserPlus] as [string, string, typeof MapPin]] : [])]
     : me.user.role === "OWNER" ? [["/settings/location", t("Set your office location"), MapPin], ["/plans", t("Set your prices"), Tags], ["/clients", t("Add your clients"), UserPlus]]
@@ -177,7 +190,7 @@ export function Tour({ me, onClose }: { me: Me; onClose: () => void }) {
         {light && <span className="absolute -inset-1.5 animate-pulse rounded-[1.8rem] ring-2 ring-gold/50" />}
       </div>
 
-      <div ref={card} style={style} className={cn("absolute max-h-[calc(100dvh-1.5rem)] overflow-y-auto rounded-3xl bg-silk shadow-[0_30px_80px_-20px_rgb(0_0_0/0.6)] transition-[top,left] duration-500 ease-out", step ? "w-[min(25rem,calc(100vw-1.5rem))]" : "w-[min(34rem,calc(100vw-1.5rem))]")}>
+      <div ref={card} style={style} className={cn("absolute max-h-[calc(100dvh-1.5rem)] overflow-y-auto rounded-3xl bg-silk shadow-[0_30px_80px_-20px_rgb(0_0_0/0.6)] transition-[bottom] duration-500 ease-out", step ? "w-[min(25rem,calc(100vw-1.5rem))]" : "w-[min(34rem,calc(100vw-1.5rem))]")}>
         {step ? (
           <div className="p-5">
             <div className="flex items-center justify-between gap-3">

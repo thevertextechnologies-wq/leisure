@@ -44,10 +44,10 @@ export function TrainingPage({ me }: { me: Me }) {
               <ul className="divide-y divide-line">
                 {data.sessions.filter((s) => s.day === d).map((s) => (
                   <li key={s.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3 text-sm">
-                    <span className="w-20 shrink-0 font-semibold tabular-nums">{clock(s.startsAt, timezone)}</span>
+                    <span className="w-16 shrink-0 font-semibold tabular-nums sm:w-20">{clock(s.startsAt, timezone)}</span>
                     <Avatar name={s.client.name} url={s.client.photoUrl} />
-                    <span className="min-w-0 grow basis-40"><span className="block truncate font-semibold">{s.client.name}</span><span className="block truncate text-muted">{[s.title, t("{n} min", { n: s.durationMinutes }), isDesk && s.trainer && t("with {name}", { name: s.trainer.name })].filter(Boolean).join(", ")}</span></span>
-                    <Badge tone={statuses[s.status][1]}>{statuses[s.status][0]}</Badge><TextButton onClick={() => setEditing({ session: s })}>{t("View")}</TextButton>
+                    <span className="min-w-24 grow basis-0 sm:basis-40"><span className="block truncate font-semibold">{s.client.name}</span><span className="block truncate text-muted">{[s.title, t("{n} min", { n: s.durationMinutes }), isDesk && s.trainer && t("with {name}", { name: s.trainer.name })].filter(Boolean).join(", ")}</span></span>
+                    <span className="flex items-center justify-between gap-4 max-sm:w-full"><Badge tone={statuses[s.status][1]}>{statuses[s.status][0]}</Badge><TextButton onClick={() => setEditing({ session: s })}>{t("View")}</TextButton></span>
                   </li>
                 ))}
               </ul>

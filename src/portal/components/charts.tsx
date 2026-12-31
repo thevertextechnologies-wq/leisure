@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { createContext, use, useEffect, useRef, useState, type ReactNode } from "react";
 import { locale, t } from "../i18n";
-import { cn } from "./ui";
+import { cn, IconBox, type Tone, toneClass } from "./ui";
 
 /** Visits over a few days: line with soft area, value on hover, focus or tap. */
 export function DayChart({ data, height = 220 }: { data: { day: string; count: number }[]; height?: number }) {
@@ -90,7 +90,18 @@ export function asParts(rows: { label: string; value: number }[]): Part[] {
 }
 
 /** Parts of a whole, with every number in the legend. The middle shows the total, or the part that is pointed at. */
-export function Donut({ parts, total: caption, format = (n) => n.toLocaleString("en-US"), empty, small }: { parts: Part[]; total: string; format?: (n: number) => string; empty: string; small?: boolean }) {
+/** Everything inside draws its circles small. */
+const Small = createContext(false);
+/** A narrow tile for one circle, so that several fit next to each other. */
+export const PieTile = ({ title, icon, tone, className, children }: { title: string; icon: ReactNode; tone: Tone; className?: string; children: ReactNode }) => (
+  <section className={cn("tone-tile flex flex-col rounded-2xl p-2.5", toneClass[tone], className)}>
+    <header className="mb-2 flex min-h-24 flex-col items-center gap-1.5 text-center"><IconBox filled tone={tone} className="size-7">{icon}</IconBox><h2 className="max-w-full break-words text-sm font-semibold leading-tight">{title}</h2></header>
+    <Small value={true}>{children}</Small>
+  </section>
+);
+
+export function Donut({ parts, total: caption, format = (n) => n.toLocaleString("en-US"), empty }: { parts: Part[]; total: string; format?: (n: number) => string; empty: string }) {
+  const small = use(Small);
   const [active, setActive] = useState<string | null>(null);
   const total = parts.reduce((sum, p) => sum + p.value, 0);
   const share = (value: number) => `${Math.round((value / total) * 100)}%`;
@@ -103,7 +114,7 @@ export function Donut({ parts, total: caption, format = (n) => n.toLocaleString(
   let before = 0;
   return (
     <div className="flex flex-col items-center gap-4" onPointerLeave={() => setActive(null)}>
-      <div className={cn("relative", small ? "size-24 2xl:size-32" : "size-44")}>
+      <div className={cn("relative", small ? "size-28 lg:size-24 2xl:size-32" : "size-44")}>
         <svg viewBox="0 0 144 144" className="size-full -rotate-90" role="group" aria-label={`${caption}: ${format(total)}`}>
           <circle cx="72" cy="72" r={radius} fill="none" stroke="#1a1f29" strokeOpacity="0.07" strokeWidth="22" />
           {drawn.map((p) => {

@@ -42,7 +42,7 @@ export function Composer({ placeholder, onSend, onFile, extra, className }: { pl
         <textarea
           aria-label={placeholder} placeholder={placeholder} rows={1} maxLength={4000} value={text} onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(); } }}
-          className="field-sizing-content max-h-40 min-h-10 min-w-0 flex-1 resize-none bg-transparent px-2 py-2.5 text-sm outline-none placeholder:text-muted/80"
+          className="field-sizing-content max-h-40 min-h-10 min-w-0 flex-1 resize-none bg-transparent px-2 py-2.5 text-base outline-none max-sm:py-2 sm:text-sm placeholder:text-muted/80"
         />
         <Button type="submit" variant="primary" disabled={busy || !text.trim()} aria-label={t("Send")} className="size-10 min-w-10 p-0!"><Send size={16} className="rtl:-scale-x-100" /></Button>
       </div>

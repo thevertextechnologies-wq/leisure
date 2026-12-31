@@ -40,7 +40,7 @@ export function ClientMonths({ clients, now }: { clients: ClientRow[]; /** Today
   const more = rows.length - count(step(month, -1));
   const before = named(step(month, -1), "long");
   return (
-    <Card title={t("New clients by month")} icon={<TrendingUp size={16} />} tone="blue" className="lg:col-span-12">
+    <Card title={t("New clients by month")} icon={<TrendingUp size={16} />} tone="blue" className="col-span-2 lg:col-span-12">
       <Hint>{t("Press a month to see who joined in it.")}</Hint>
       <div className="grid gap-6 lg:grid-cols-[1.5fr_1fr]">
         <div className="min-w-0">

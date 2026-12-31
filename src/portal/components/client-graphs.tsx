@@ -5,8 +5,8 @@ import { daysBetween } from "../../../shared/dates";
 import { locale, t } from "../i18n";
 import type { ClientDetail, ClientRow, Me } from "../types";
 import { ClientMonths } from "./client-months";
-import { asParts, chartColors, Columns, Donut, Hint, stateColors, TrendLine } from "./charts";
-import { Card, day, minor, planLabel, today, type Tone } from "./ui";
+import { asParts, chartColors, Columns, Donut, Hint, PieTile, stateColors, TrendLine } from "./charts";
+import { Card, cn, day, minor, planLabel, today, type Tone, usePhone } from "./ui";
 
 export const monthLabel = (month: string, year?: "numeric") => new Date(`${month}-01T00:00:00Z`).toLocaleDateString(locale, { month: "short", year, timeZone: "UTC" });
 /** Six months such as "2026-12", from `first` months away from this one. */
@@ -21,8 +21,15 @@ export const membershipParts = (n: { running: number; expiring: number; expired:
   { label: t("Expired"), value: n.expired, color: stateColors.bad }, { label: t("Upcoming"), value: n.upcoming, color: stateColors.info }, { label: t("No membership"), value: n.none, color: stateColors.none },
 ];
 
-// The small ones share their rows, so the circles next to each other stand at the same height.
-const Graph = ({ title, hint, icon, tone, wide, full, quarter, children }: { title: string; hint: string; icon: ReactNode; tone: Tone; wide?: boolean; full?: boolean; quarter?: boolean; children: ReactNode }) => <Card title={title} icon={icon} tone={tone} className={full ? "lg:col-span-12" : quarter ? "lg:col-span-6 lg:row-span-3 lg:grid lg:grid-rows-subgrid lg:gap-y-0 xl:col-span-3" : wide ? "lg:col-span-6" : "lg:col-span-4"}><Hint>{hint}</Hint>{children}</Card>;
+type GraphProps = { title: string; hint: string; icon: ReactNode; tone: Tone; wide?: boolean; full?: boolean; quarter?: boolean; /** On a phone and a tablet over the whole width. */ lead?: boolean; children: ReactNode };
+/** One graph. On a phone the circles become small tiles, two in a row. */
+function Graph({ title, hint, icon, tone, wide, full, quarter, lead, children }: GraphProps) {
+  const phone = usePhone();
+  if (phone && !wide && !full && !lead) return <PieTile title={title} icon={icon} tone={tone}>{children}</PieTile>;
+  // The four circles share their rows, so those next to each other stand at the same height.
+  const size = full ? "col-span-2 lg:col-span-12" : wide ? "col-span-2 lg:col-span-6" : quarter ? "row-span-3 grid grid-rows-subgrid gap-y-0 lg:col-span-6 xl:col-span-3" : cn("lg:col-span-4", lead && "max-lg:col-span-2");
+  return <Card title={title} icon={icon} tone={tone} className={size}><Hint>{hint}</Hint>{children}</Card>;
+}
 
 export function ClientsGraphs({ me, clients }: { me: Me; clients: ClientRow[] }) {
   const now = today(me.user.timezone);
@@ -37,7 +44,7 @@ export function ClientsGraphs({ me, clients }: { me: Me; clients: ClientRow[] })
   const latest = sixMonths(now, -5).slice(1).reverse().map((m, i) => ({ label: monthLabel(m, "numeric"), value: joined.filter((c) => c.joinedOn.startsWith(m)).length, color: chartColors[i] }));
   const earlier = joined.length - latest.reduce((sum, m) => sum + m.value, 0);
   return (
-    <div className="mb-5 grid gap-5 lg:grid-cols-12">
+    <div className="mb-5 grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-12">
       <Graph quarter title={t("Memberships")} hint={t("Who can train now, and who must renew.")} icon={<HeartPulse size={16} />} tone="green"><Donut parts={membershipParts({ running: running.length, expiring: state("EXPIRING"), expired: state("EXPIRED"), upcoming: state("UPCOMING"), none: state("NONE") })} total={t("Active clients")} empty={t("Add your first client to get started.")} /></Graph>
       <Graph quarter title={t("Running memberships by plan")} hint={t("Which plan your clients choose.")} icon={<Users size={16} />} tone="gold"><Donut parts={asParts([...plans].map(([name, value]) => ({ label: planLabel(name), value })).sort((a, b) => b.value - a.value))} total={t("Running memberships")} empty={t("No running memberships.")} /></Graph>
       {me.user.modules.includes("payments")
@@ -63,8 +70,8 @@ export function ClientGraphs({ me, client }: { me: Me; client: ClientDetail }) {
   const weights = client.training.filter((s) => s.weightKg !== null).reverse();
   const { visits } = client;
   return (
-    <div className="mb-5 grid gap-5 lg:grid-cols-12">
-      <Graph title={t("Days of the plan")} hint={t("How much of the plan is left.")} icon={<IdCard size={16} />} tone="red">
+    <div className="mb-5 grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-12">
+      <Graph lead={modules.includes("payments") === modules.includes("training")} title={t("Days of the plan")} hint={t("How much of the plan is left.")} icon={<IdCard size={16} />} tone="red">
         <Donut parts={[{ label: t("Days left"), value: left, color: stateColors.good }, { label: t("Days used"), value: days - left, color: stateColors.none }]} total={period ? planLabel(period.planName) : t("Days")} empty={t("No membership yet.")} />
         {period && <p className="mt-3 text-center text-xs text-muted">{t("{from} to {until}", { from: day(period.startDate), until: day(period.endDate) })}</p>}
       </Graph>
@@ -72,7 +79,7 @@ export function ClientGraphs({ me, client }: { me: Me; client: ClientDetail }) {
       {modules.includes("training") && <Graph title={t("Training sessions")} hint={t("Personal training done, planned and missed.")} icon={<Dumbbell size={16} />} tone="gold"><Donut parts={[{ label: t("Done"), value: sessions("DONE"), color: stateColors.good }, { label: t("Planned"), value: sessions("PLANNED"), color: stateColors.info }, { label: t("Missed"), value: sessions("MISSED"), color: stateColors.bad }]} total={t("Sessions")} empty={t("No sessions yet.")} /></Graph>}
       {visits && <Graph wide title={t("Visits per month")} hint={t("How often this client came.")} icon={<Clock size={16} />} tone="blue"><Columns label={t("Visits per month")} series={[{ name: t("Visits"), color: chartColors[0] }]} rows={perMonth(past, (m) => [visits.months[m] ?? 0])} /></Graph>}
       {modules.includes("payments") && <Graph wide title={t("Paid per month")} hint={t("Money received from this client.")} icon={<Wallet size={16} />} tone="green"><Columns label={t("Paid per month")} series={[{ name: t("Paid"), color: chartColors[3] }]} format={(n) => `${currency} ${n.toLocaleString("en-US")}`} rows={perMonth(past, (m) => [client.payments.filter((p) => !p.voided && p.paidOn.startsWith(m)).reduce((sum, p) => sum + p.amount, 0) / 100])} /></Graph>}
-      {weights.length > 0 && <Card title={t("Weight")} icon={<Scale size={16} />} tone="gold" className="lg:col-span-12"><Hint>{t("From the training sessions, oldest first.")}</Hint><TrendLine label={t("Weight")} format={(n) => `${n} kg`} points={weights.map((s) => ({ title: day(s.day), value: s.weightKg! }))} /></Card>}
+      {weights.length > 0 && <Card title={t("Weight")} icon={<Scale size={16} />} tone="gold" className="col-span-2 lg:col-span-12"><Hint>{t("From the training sessions, oldest first.")}</Hint><TrendLine label={t("Weight")} format={(n) => `${n} kg`} points={weights.map((s) => ({ title: day(s.day), value: s.weightKg! }))} /></Card>}
     </div>
   );
 }

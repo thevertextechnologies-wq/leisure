@@ -111,18 +111,18 @@ export function SettingsPage({ me, section, onChanged }: { me: Me; section?: str
   const { data: twoStep } = useApi<TwoStep>("/auth/two-step");
   return (
     <>
-      <section className="dark-panel relative mb-5 animate-reveal overflow-hidden rounded-3xl p-5 sm:p-8">
+      <section className="dark-panel relative mb-5 animate-reveal overflow-hidden rounded-3xl p-4 sm:p-8">
         <div aria-hidden className="absolute -right-16 -top-24 size-72 animate-float rounded-full bg-[radial-gradient(circle,rgb(241_169_52/0.42),transparent_65%)]" />
         <div aria-hidden className="absolute -bottom-32 right-40 size-72 animate-float rounded-full bg-[radial-gradient(circle,rgb(218_72_56/0.38),transparent_65%)] [animation-delay:-6s]" />
         <div className="relative flex flex-wrap items-center gap-x-5 gap-y-4">
-          <span className="rounded-full bg-gradient-to-br from-gold to-brand p-1"><Avatar name={me.user.name} url={me.user.photoUrl} size="size-16 sm:size-20" /></span>
-          <div className="min-w-0 flex-1 basis-52">
-            <h1 className="break-words text-2xl font-bold tracking-tight sm:text-3xl">{me.user.name}</h1>
+          <span className="rounded-full bg-gradient-to-br from-gold to-brand p-1"><Avatar name={me.user.name} url={me.user.photoUrl} size="size-14 sm:size-20" /></span>
+          <div className="min-w-0 flex-1 basis-40 sm:basis-52">
+            <h1 className="break-words text-xl font-bold tracking-tight sm:text-3xl">{me.user.name}</h1>
             <p className="truncate text-sm text-silk/75"><bdi>{me.user.email}</bdi></p>
             <p className="mt-2 flex flex-wrap gap-2 text-xs font-semibold"><span className="rounded-full bg-gold px-3 py-1 text-navy-deep">{roleName(me.user.role)}</span><span className="rounded-full bg-white/10 px-3 py-1">{me.user.companyName}</span></p>
           </div>
           {twoStep && (
-            <Link href="/settings/security" className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-sm transition hover:bg-white/10">
+            <Link href="/settings/security" className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-sm transition hover:bg-white/10 max-sm:w-full max-sm:py-2">
               <ShieldCheck size={20} className={twoStep.on ? "text-leaf" : "text-gold"} /><span><span className="block text-xs text-silk/70">{t("Two-step sign-in")}</span><b>{twoStep.on ? t("On") : t("Off, turn it on")}</b></span>
             </Link>
           )}
