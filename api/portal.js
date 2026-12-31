@@ -1680,18 +1680,43 @@ var markRead = (companyId, clientId, until = /* @__PURE__ */ new Date()) => db.w
 var TOO_OLD_MS = 24 * 36e5;
 
 // server/whatsapp/state.ts
+import { hkdfSync as hkdfSync2, timingSafeEqual as timingSafeEqual2 } from "node:crypto";
 var worker = { wake: null };
-var workerRunning = () => worker.wake !== null;
-var wakeWorker = () => worker.wake?.();
+var WAKE_PATH = "/whatsapp/wake";
+var pass = () => Buffer.from(hkdfSync2("sha256", process.env.AUTH_SECRET ?? "", "leisure-crm", "whatsapp-wake", 32)).toString("hex");
+function address() {
+  const value = process.env.WHATSAPP_URL?.trim();
+  if (!value) return null;
+  const url = /^https?:\/\//.test(value) ? value : `https://${value}`;
+  return URL.canParse(url) ? new URL(WAKE_PATH, url) : null;
+}
+async function call(method) {
+  const url = address();
+  if (!url) return false;
+  const res = await fetch(url, { method, headers: { authorization: `Bearer ${pass()}` }, redirect: "error", signal: AbortSignal.timeout(6e3) }).catch(() => null);
+  return res?.status === 204;
+}
+var seenAt = 0;
+async function workerRunning() {
+  if (worker.wake) return true;
+  if (Date.now() - seenAt < 2e4) return true;
+  const there = await call("GET");
+  if (there) seenAt = Date.now();
+  return there;
+}
+async function wakeWorker() {
+  if (worker.wake) worker.wake();
+  else if (!await call("POST")) seenAt = 0;
+}
 
 // server/modules/whatsapp.ts
 var COMING_DAYS = 8;
 async function getWhatsApp({ companyId }) {
-  const [link, coming] = await Promise.all([db.whatsAppLink.findUnique({ where: { companyId } }), comingPayments(companyId, COMING_DAYS)]);
+  const [link, coming, running] = await Promise.all([db.whatsAppLink.findUnique({ where: { companyId } }), comingPayments(companyId, COMING_DAYS), workerRunning()]);
   const sent = await db.whatsAppMessage.findMany({ where: { companyId, reminderKey: { in: coming.map((r) => r.key) } }, select: { reminderKey: true, delivery: true } });
   const delivery = new Map(sent.map((m) => [m.reminderKey, m.delivery]));
   return {
-    running: workerRunning(),
+    running,
     status: link?.status ?? "OFF",
     qr: link?.qr ?? null,
     problem: link?.problem ?? null,
@@ -1702,23 +1727,23 @@ async function getWhatsApp({ companyId }) {
     coming: coming.map(({ key: key2, number, ...r }) => ({ ...r, hasNumber: number !== null, delivery: delivery.get(key2) ?? null }))
   };
 }
-var running = () => {
-  if (!workerRunning()) throw new ApiError(409, "WhatsApp does not run on this address. Open the portal at its Railway address.");
+var needWorker = async () => {
+  if (!await workerRunning()) throw new ApiError(409, "The WhatsApp server cannot be reached. Check that it runs on Railway and that WHATSAPP_URL is set on Vercel.");
 };
 async function startLink(session) {
-  running();
+  await needWorker();
   const { companyId } = session;
   await db.whatsAppLink.upsert({ where: { companyId }, create: { companyId }, update: {} });
   const { count } = await db.whatsAppLink.updateMany({ where: { companyId, status: "OFF" }, data: { status: "WAITING", qr: null, problem: null } });
   if (count) await audit(db, session, "whatsapp.link", companyId);
-  wakeWorker();
+  await wakeWorker();
 }
 async function endLink(session) {
-  running();
+  await needWorker();
   const { companyId } = session;
   const { count } = await db.whatsAppLink.updateMany({ where: { companyId, status: { notIn: ["OFF", "STOPPING"] } }, data: { status: "STOPPING", qr: null, problem: null } });
   if (count) await audit(db, session, "whatsapp.unlink", companyId);
-  wakeWorker();
+  await wakeWorker();
 }
 var whatsAppSettingsInput = z8.object({ remindersOn: z8.boolean(), remindAt: z8.enum(reminderTimes) });
 async function saveWhatsAppSettings(session, input) {
@@ -1726,7 +1751,7 @@ async function saveWhatsAppSettings(session, input) {
   await db.whatsAppLink.upsert({ where: { companyId }, create: { companyId, ...input }, update: input });
   if (!input.remindersOn) await db.whatsAppMessage.deleteMany({ where: { companyId, reminderKey: { not: null }, delivery: "PENDING" } });
   await audit(db, session, "whatsapp.settings", companyId, input.remindersOn ? input.remindAt : void 0);
-  wakeWorker();
+  await wakeWorker();
 }
 async function listWhatsAppChats({ companyId }) {
   const [company, clients, last, unread] = await Promise.all([
@@ -1763,13 +1788,13 @@ async function readWhatsAppChat(session, clientId) {
 var whatsAppMessageInput = z8.object({ body: z8.string().trim().min(1, "Write a message").max(4e3) });
 async function writeWhatsApp(session, clientId, { body: body3 }) {
   const client = await ownClient(session, clientId);
-  running();
+  await needWorker();
   if (!client.canWrite) throw new ApiError(400, "This client has no mobile number that WhatsApp can use");
   const link = await db.whatsAppLink.findUnique({ where: { companyId: session.companyId } });
   if (link?.status !== "CONNECTED" && link?.status !== "RECONNECTING") throw new ApiError(409, "Link WhatsApp first");
   const { id } = await db.whatsAppMessage.create({ data: { companyId: session.companyId, clientId, fromClient: false, body: body3, delivery: "PENDING" } });
   await markRead(session.companyId, clientId);
-  wakeWorker();
+  await wakeWorker();
   return { id };
 }
 var unreadWhatsApp = ({ companyId }) => db.whatsAppMessage.count({ where: { companyId, fromClient: true, readAt: null } });
@@ -4230,10 +4255,10 @@ var actions = {
     }
   }
 };
-var call = z22.object({ id: z22.string().max(200), type: z22.literal("function"), function: z22.object({ name: z22.string().max(100), arguments: z22.string().max(12e3) }) });
+var call2 = z22.object({ id: z22.string().max(200), type: z22.literal("function"), function: z22.object({ name: z22.string().max(100), arguments: z22.string().max(12e3) }) });
 var message = z22.discriminatedUnion("role", [
   z22.object({ role: z22.literal("user"), content: z22.string().max(6e3) }),
-  z22.object({ role: z22.literal("assistant"), content: z22.string().max(12e3), tool_calls: z22.array(call).max(6).optional() }),
+  z22.object({ role: z22.literal("assistant"), content: z22.string().max(12e3), tool_calls: z22.array(call2).max(6).optional() }),
   z22.object({ role: z22.literal("tool"), tool_call_id: z22.string().max(200), content: z22.string().max(12e3) })
 ]);
 var stepInput = z22.object({ messages: z22.array(message).max(120).default([]), text: z22.string().trim().min(1).max(3e3).optional(), language });

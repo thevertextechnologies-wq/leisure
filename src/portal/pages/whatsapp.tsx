@@ -55,7 +55,7 @@ function LinkCard({ state, onChanged }: { state: State; onChanged: () => void })
       <div className="space-y-4 text-sm">
         {error && <Alert>{error}</Alert>}
         {state.problem && <Alert>{tServer(state.problem)}</Alert>}
-        {!state.running ? <Alert>{t("WhatsApp does not run on this address. Open the portal at its Railway address.")}</Alert>
+        {!state.running ? <Alert>{t("The WhatsApp server cannot be reached. Check that it runs on Railway and that WHATSAPP_URL is set on Vercel.")}</Alert>
           : state.status === "OFF" ? (
             <>
               <p>{t("Scan one code with your phone. After that, clients' messages arrive here, you can answer from here or from your phone, and payment reminders go out by themselves.")}</p>

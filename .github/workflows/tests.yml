@@ -35,4 +35,8 @@ jobs:
           docker run -d --name portal -p 3000:3000 -e DATABASE_URL=postgresql://nobody@127.0.0.1/none -e AUTH_SECRET=0123456789012345678901234567890123456789 -e APP_URL=https://portal.example.com portal
           for i in $(seq 20); do curl -sf localhost:3000/healthz && break; sleep 1; done
           curl -sf localhost:3000/ | grep -q '<div id="root">' || { docker logs portal; exit 1; }
+          docker run -d --name whatsapp -p 3001:3000 -e DATABASE_URL=postgresql://nobody@127.0.0.1/none -e AUTH_SECRET=0123456789012345678901234567890123456789 portal
+          for i in $(seq 20); do curl -sf localhost:3001/healthz && break; sleep 1; done
+          test "$(curl -s -o /dev/null -w '%{http_code}' localhost:3001/)" = 404
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST localhost:3001/whatsapp/wake)" = 401
           docker run --rm portal npx prisma --version

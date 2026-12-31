@@ -90,9 +90,10 @@ portal and `messages` for what the server sends. `npm test` names every text tha
 ## WhatsApp
 
 `server/whatsapp/worker.ts` keeps the linked phone connected with the Baileys library. That needs a server that runs all the
-time (`server/main.ts`, `npm start`), so it works on Railway and not on Vercel, where the page says so.
+time (`server/main.ts`, `npm start`), which Vercel does not have. So the portal is on Vercel and the worker on Railway.
 
-- The API and the worker are one process and meet in the database (`WhatsAppLink`, `WhatsAppMessage`); `state.ts` wakes the worker.
+- The API and the worker meet in the database (`WhatsAppLink`, `WhatsAppMessage`). `state.ts` wakes the worker with a call to
+  `WHATSAPP_URL`, so the worker does not keep the database awake by asking all the time. Both need the same `AUTH_SECRET`.
 - The login of the phone is stored encrypted with `AUTH_SECRET`. Changing that secret means scanning again.
 - Only messages with clients are saved, found by phone number. Pictures, voice and files stay on the phone.
 - Reminders (`reminders.ts`): sent once, the day before `next.on` of `accountOf`, from the chosen hour until 21:00, with a pause
@@ -101,9 +102,11 @@ time (`server/main.ts`, `npm start`), so it works on Railway and not on Vercel, 
 
 ## Railway
 
-`Dockerfile` and `railway.json` hold the settings. The tables are updated before each start (`prisma migrate deploy`). Variables:
-`DATABASE_URL`, `DIRECT_URL`, `AUTH_SECRET`, `APP_URL=https://${{RAILWAY_PUBLIC_DOMAIN}}`, and the Cloudinary and OpenRouter
-keys. Generate the domain first (Settings, Networking). Keep one replica: a phone can be linked to one server only.
+For WhatsApp only: `DATABASE_URL`, `DIRECT_URL` and `AUTH_SECRET`, the same as on Vercel, and no `APP_URL`. Generate a domain
+(Settings, Networking) and set it on Vercel as `WHATSAPP_URL`. Keep one replica: a phone can be linked to one server only.
+
+With `APP_URL` the same image runs the whole portal. `Dockerfile` and `railway.json` hold the settings. The tables are updated before each start (`prisma migrate deploy`). It then also needs
+`APP_URL=https://${{RAILWAY_PUBLIC_DOMAIN}}` and the Cloudinary and OpenRouter keys.
 
 ## AI assistant
 

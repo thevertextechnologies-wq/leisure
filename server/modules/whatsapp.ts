@@ -12,35 +12,35 @@ import { audit } from "./audit.js";
 const COMING_DAYS = 8;
 
 export async function getWhatsApp({ companyId }: Session) {
-  const [link, coming] = await Promise.all([db.whatsAppLink.findUnique({ where: { companyId } }), comingPayments(companyId, COMING_DAYS)]);
+  const [link, coming, running] = await Promise.all([db.whatsAppLink.findUnique({ where: { companyId } }), comingPayments(companyId, COMING_DAYS), workerRunning()]);
   const sent = await db.whatsAppMessage.findMany({ where: { companyId, reminderKey: { in: coming.map((r) => r.key) } }, select: { reminderKey: true, delivery: true } });
   const delivery = new Map(sent.map((m) => [m.reminderKey, m.delivery]));
   return {
-    running: workerRunning(), status: link?.status ?? "OFF", qr: link?.qr ?? null, problem: link?.problem ?? null, number: link?.number ?? null, connectedAt: link?.connectedAt ?? null,
+    running, status: link?.status ?? "OFF", qr: link?.qr ?? null, problem: link?.problem ?? null, number: link?.number ?? null, connectedAt: link?.connectedAt ?? null,
     remindersOn: link?.remindersOn ?? true, remindAt: link?.remindAt ?? "10:00",
     coming: coming.map(({ key, number, ...r }) => ({ ...r, hasNumber: number !== null, delivery: delivery.get(key) ?? null })),
   };
 }
 
-const running = () => {
-  if (!workerRunning()) throw new ApiError(409, "WhatsApp does not run on this address. Open the portal at its Railway address.");
+const needWorker = async () => {
+  if (!(await workerRunning())) throw new ApiError(409, "The WhatsApp server cannot be reached. Check that it runs on Railway and that WHATSAPP_URL is set on Vercel.");
 };
 
 export async function startLink(session: Session) {
-  running();
+  await needWorker();
   const { companyId } = session;
   await db.whatsAppLink.upsert({ where: { companyId }, create: { companyId }, update: {} });
   const { count } = await db.whatsAppLink.updateMany({ where: { companyId, status: "OFF" }, data: { status: "WAITING", qr: null, problem: null } });
   if (count) await audit(db, session, "whatsapp.link", companyId);
-  wakeWorker();
+  await wakeWorker();
 }
 
 export async function endLink(session: Session) {
-  running();
+  await needWorker();
   const { companyId } = session;
   const { count } = await db.whatsAppLink.updateMany({ where: { companyId, status: { notIn: ["OFF", "STOPPING"] } }, data: { status: "STOPPING", qr: null, problem: null } });
   if (count) await audit(db, session, "whatsapp.unlink", companyId);
-  wakeWorker();
+  await wakeWorker();
 }
 
 export const whatsAppSettingsInput = z.object({ remindersOn: z.boolean(), remindAt: z.enum(reminderTimes) });
@@ -50,7 +50,7 @@ export async function saveWhatsAppSettings(session: Session, input: z.infer<type
   // Switched off means now: what is still in line does not go out either. Deleted, so it can be sent when switched on again.
   if (!input.remindersOn) await db.whatsAppMessage.deleteMany({ where: { companyId, reminderKey: { not: null }, delivery: "PENDING" } });
   await audit(db, session, "whatsapp.settings", companyId, input.remindersOn ? input.remindAt : undefined);
-  wakeWorker();
+  await wakeWorker();
 }
 
 /** Clients with messages first, the newest on top; then everyone else who can be written to. */
@@ -94,14 +94,14 @@ export async function readWhatsAppChat(session: Session, clientId: string) {
 export const whatsAppMessageInput = z.object({ body: z.string().trim().min(1, "Write a message").max(4000) });
 export async function writeWhatsApp(session: Session, clientId: string, { body }: z.infer<typeof whatsAppMessageInput>) {
   const client = await ownClient(session, clientId);
-  running();
+  await needWorker();
   if (!client.canWrite) throw new ApiError(400, "This client has no mobile number that WhatsApp can use");
   const link = await db.whatsAppLink.findUnique({ where: { companyId: session.companyId } });
   // While the phone is connecting again, the message waits.
   if (link?.status !== "CONNECTED" && link?.status !== "RECONNECTING") throw new ApiError(409, "Link WhatsApp first");
   const { id } = await db.whatsAppMessage.create({ data: { companyId: session.companyId, clientId, fromClient: false, body, delivery: "PENDING" } });
   await markRead(session.companyId, clientId);
-  wakeWorker();
+  await wakeWorker();
   return { id };
 }
 

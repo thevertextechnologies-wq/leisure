@@ -6,7 +6,7 @@ import { setup } from "./setup.js";
 
 const { db, call, owner, gym } = await setup("leisure_test_whatsapp");
 const { addDays, toDate, todayIn } = await import("../server/modules/dates.js");
-const { worker } = await import("../server/whatsapp/state.js");
+const { mayWake, worker } = await import("../server/whatsapp/state.js");
 const { linked, unlinked } = await import("../server/whatsapp/link.js");
 const { readKeys, writeKeys } = await import("../server/whatsapp/keys.js");
 const { claim, nextMessage, releaseStuck, saveArrived, saveDelivery, settle } = await import("../server/whatsapp/messages.js");
@@ -51,6 +51,33 @@ test("without the always-running server nothing can be linked or sent", async ()
   assert.equal((await get("/whatsapp")).running, false);
   assert.equal((await post("/whatsapp/link")).status, 409);
   assert.equal(await db.whatsAppLink.count(), 0);
+});
+
+test("a portal on Vercel wakes the server on Railway, and nobody else can", async () => {
+  const real = globalThis.fetch;
+  const calls: string[] = [];
+  let answer = 401;
+  globalThis.fetch = (async (url: URL, init: RequestInit) => {
+    const headers = new Headers(init.headers);
+    assert.ok(mayWake(headers.get("authorization")!));
+    assert.ok(!headers.get("authorization")!.includes(process.env.AUTH_SECRET!));
+    calls.push(`${init.method} ${url}`);
+    return new Response(null, { status: answer });
+  }) as typeof fetch;
+  process.env.WHATSAPP_URL = "wa.example.com/";
+  try {
+    assert.equal((await post("/whatsapp/link")).status, 409, "another AUTH_SECRET there");
+    answer = 204;
+    assert.equal((await get("/whatsapp")).running, true);
+    calls.length = 0;
+    assert.equal((await post("/whatsapp/link")).status, 200);
+    assert.deepEqual(calls, ["POST https://wa.example.com/whatsapp/wake"]);
+  } finally {
+    globalThis.fetch = real;
+    delete process.env.WHATSAPP_URL;
+    await db.whatsAppLink.deleteMany();
+  }
+  for (const wrong of [undefined, "", "Bearer ", `Bearer ${process.env.AUTH_SECRET}`]) assert.equal(mayWake(wrong), false);
 });
 
 test("linking: asked for once, one number for one organization, the login encrypted", async () => {
