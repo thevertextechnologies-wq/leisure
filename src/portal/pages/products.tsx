@@ -73,14 +73,16 @@ export function ProductsPage({ me }: { me: Me }) {
               <ul className="divide-y divide-line">
                 {rows.map((p) => (
                   <li key={p.id} className="flex flex-wrap items-center gap-x-4 gap-y-2.5 py-3 text-sm">
-                    <span className="flex min-w-0 flex-1 basis-60 items-center gap-3">
+                    <span className="flex min-w-0 flex-1 basis-1/2 items-center gap-3 sm:basis-60">
                       <Picture url={p.photoUrl} />
                       <span className="min-w-0"><span className="block break-words font-semibold">{p.name}</span><span className="block break-words text-muted">{typeName(p.type)}, {about(p)}</span></span>
                     </span>
-                    <span className="w-28 font-semibold tabular-nums">{minor(p.price, currency)}</span>
-                    <span className="w-32">{!p.isActive ? <Badge>{t("Hidden")}</Badge> : <Badge tone={!p.quantity ? "red" : isLow(p) ? "gold" : "green"}>{p.quantity ? pieces(p.quantity) : t("Out of stock")}</Badge>}{!p.isActive && <span className="ms-2 text-muted">{pieces(p.quantity)}</span>}</span>
+                    <span className="flex shrink-0 flex-col items-end gap-1 sm:contents">
+                      <span className="font-semibold tabular-nums sm:w-28">{minor(p.price, currency)}</span>
+                      <span className="max-sm:text-end sm:w-32">{!p.isActive ? <Badge>{t("Hidden")}</Badge> : <Badge tone={!p.quantity ? "red" : isLow(p) ? "gold" : "green"}>{p.quantity ? pieces(p.quantity) : t("Out of stock")}</Badge>}{!p.isActive && <span className="ms-2 text-muted">{pieces(p.quantity)}</span>}</span>
+                    </span>
                     {canEdit && (
-                      <span className="flex flex-wrap gap-2 max-sm:w-full">
+                      <span className="flex flex-wrap gap-2 max-sm:w-full max-sm:*:grow">
                         <Button variant="dark" disabled={!p.quantity} aria-label={t("Sell {name}", { name: p.name })} onClick={() => setStock({ product: p, kind: "SOLD" })}><ShoppingCart size={15} /> {t("Sell")}</Button>
                         <Button aria-label={t("Change the stock of {name}", { name: p.name })} onClick={() => setStock({ product: p, kind: "RECEIVED" })}>{t("Stock")}</Button>
                         <Button aria-label={t("Edit {name}", { name: p.name })} onClick={() => setEditing(p)}>{t("Edit")}</Button>
@@ -198,10 +200,10 @@ function HistoryCard({ me }: { me: Me }) {
           <ul className="divide-y divide-line">
             {rows.slice(0, many).map((m) => (
               <li key={m.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3 text-sm">
-                <span className="flex min-w-0 flex-1 basis-60 items-center gap-3"><Picture url={m.product.photoUrl} /><span className="min-w-0"><span className="block break-words font-semibold">{m.product.name}</span><span className="block break-words text-muted">{about(m.product)}</span></span></span>
-                <span className="flex w-44 flex-wrap items-center gap-2"><Badge tone={kindTones[m.kind]}>{t(stockKinds[m.kind])}</Badge><b className="tabular-nums" dir="ltr">{m.change > 0 ? "+" : ""}{m.change}</b></span>
-                <span className="w-32 tabular-nums">{m.method && <><b className="block" dir="ltr">{minor(m.amount, me.user.currency)}</b><span className="text-muted">{t(paymentMethods[m.method])}</span></>}</span>
-                <span className="min-w-0 basis-44 text-muted"><span className="block">{dateTime(m.at, me.user.timezone)}, {m.byName}</span>{m.note && <span className="block break-words text-ink">{m.note}</span>}</span>
+                <span className="flex min-w-0 flex-1 basis-2/5 items-center gap-3 sm:basis-60"><Picture url={m.product.photoUrl} /><span className="min-w-0"><span className="block break-words font-semibold">{m.product.name}</span><span className="block break-words text-muted">{about(m.product)}</span></span></span>
+                <span className="flex flex-wrap items-center gap-2 sm:w-44"><Badge tone={kindTones[m.kind]}>{t(stockKinds[m.kind])}</Badge><b className="tabular-nums" dir="ltr">{m.change > 0 ? "+" : ""}{m.change}</b></span>
+                <span className="tabular-nums empty:max-sm:hidden max-sm:order-1 max-sm:text-end sm:w-32">{m.method && <><b className="block" dir="ltr">{minor(m.amount, me.user.currency)}</b><span className="text-muted">{t(paymentMethods[m.method])}</span></>}</span>
+                <span className="min-w-0 text-muted max-sm:grow max-sm:basis-1/2 max-sm:text-xs sm:basis-44"><span className="block">{dateTime(m.at, me.user.timezone)}, {m.byName}</span>{m.note && <span className="block break-words text-ink">{m.note}</span>}</span>
               </li>
             ))}
           </ul>

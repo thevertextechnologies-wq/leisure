@@ -82,7 +82,7 @@ export function StaffPage({ me, onCredentials }: { me: Me; onCredentials: (c: Cr
                     <span className="block text-xs text-muted">{!s.role ? t("No login") : s.lastLoginAt ? t("Last signed in {lastLoginAt}", { lastLoginAt: dateTime(s.lastLoginAt, me.user.timezone) }) : t("Has not signed in yet")}</span>
                     {s.isActive && <Documents staff={s} now={now} />}
                   </span>
-                  {(!s.role || roleRank[s.role] < roleRank[me.user.role]) && <span className="flex flex-wrap gap-2">{s.isActive && <Button onClick={() => setLogin(s)}>{s.role ? t("Login and role") : t("Create login")}</Button>}<Button onClick={() => setEditing(s)}>{t("Edit")}</Button><Button variant="danger" onClick={() => setDeleting(s)}>{t("Delete")}</Button></span>}
+                  {(!s.role || roleRank[s.role] < roleRank[me.user.role]) && <span className="flex flex-wrap gap-2 max-sm:w-full max-sm:*:grow">{s.isActive && <Button onClick={() => setLogin(s)}>{s.role ? t("Login and role") : t("Create login")}</Button>}<Button onClick={() => setEditing(s)}>{t("Edit")}</Button><Button variant="danger" onClick={() => setDeleting(s)}>{t("Delete")}</Button></span>}
                 </li>
               ))}
             </ul>

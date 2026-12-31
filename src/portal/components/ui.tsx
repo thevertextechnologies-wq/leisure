@@ -71,17 +71,18 @@ export function Card({ title, icon, tone = "gold", action, children, className, 
   );
 }
 
+/** On a phone the button stands beside the title and a search field goes below them. */
 export function PageHeader({ title, subtitle, action }: { title: ReactNode; subtitle?: ReactNode; action?: ReactNode }) {
   return (
     <header data-tour="page" className="mb-6 flex animate-reveal flex-wrap items-center justify-between gap-3">
-      <div className="flex min-w-0 items-stretch gap-3">
+      <div className={cn("flex min-w-0 items-stretch gap-3", typeof title === "string" && "max-sm:grow max-sm:basis-40")}>
         <span aria-hidden className="w-1 shrink-0 rounded-full bg-gradient-to-b from-brand to-gold" />
         <div className="min-w-0">
           <h1 className="break-words text-2xl font-bold tracking-tight sm:text-3xl">{title}</h1>
           {subtitle && <p className="mt-1 text-sm text-muted">{subtitle}</p>}
         </div>
       </div>
-      {action && <div className="flex flex-wrap gap-2 has-[input]:w-full sm:has-[input]:w-auto">{action}</div>}
+      {action && <div className="flex flex-wrap gap-2 has-[input]:w-full max-sm:has-[>[type=search]]:contents max-sm:*:[&[type=search]]:order-1 sm:has-[input]:w-auto">{action}</div>}
     </header>
   );
 }
@@ -360,7 +361,7 @@ export function History({ periods, currency, onDelete }: { periods: Period[]; cu
             <div className="flex flex-wrap items-center gap-2 font-medium">{planLabel(p.planName)} <KindBadge kind={p.kind} /> <Badge tone={periodStates[p.state][1]}>{periodStates[p.state][0]}</Badge></div>
             <div className="text-muted">{t("{startDate} to {endDate}", { startDate: day(p.startDate), endDate: day(p.endDate) })}</div>
           </div>
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-1 tabular-nums">
+          <div className="grid w-full grid-cols-2 items-center justify-items-start gap-x-5 gap-y-1 tabular-nums sm:flex sm:w-auto sm:flex-wrap">
             <span><span className="text-muted">{t("Price")}</span> {money(p.price, currency)}</span>
             {p.paid !== null && <span><span className="text-muted">{t("Paid")}</span> {minor(p.paid, currency)}</span>}
             {p.due !== null && (p.due > 0 ? <span className="font-semibold text-red-800">{t("Left to pay")} {minor(p.due, currency)}</span> : <Badge tone="green">{t("Fully paid")}</Badge>)}

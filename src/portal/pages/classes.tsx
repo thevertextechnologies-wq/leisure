@@ -23,7 +23,7 @@ function ClassInfo({ c, timezone }: { c: Base; timezone: string }) {
   const place = [c.trainer && t("with {name}", { name: c.trainer.name }), c.room, c.location?.name, t("{n} min", { n: c.durationMinutes })].filter(Boolean).join(", ");
   return (
     <div className="flex min-w-0 grow basis-64 gap-4">
-      <span className="w-20 shrink-0 font-semibold tabular-nums">{clock(c.startsAt, timezone)}</span>
+      <span className="w-16 shrink-0 font-semibold tabular-nums sm:w-20">{clock(c.startsAt, timezone)}</span>
       <span className="min-w-0">
         <span className="flex flex-wrap items-center gap-2 font-semibold">{c.name}{c.ladiesOnly && <Badge tone="blue">{t("Ladies only")}</Badge>}{c.cancelledAt && <Badge tone="red">{t("Cancelled")}</Badge>}</span>
         <span className="block text-muted">{place}</span>
@@ -57,9 +57,9 @@ export function ClassesPage({ me }: { me: Me }) {
             <Card key={day} title={weekday(day)} icon={<CalendarDays size={16} />} tone={i ? "gold" : "dark"}>
               <ul className="divide-y divide-line">
                 {classes.map((c) => (
-                  <li key={c.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
+                  <li key={c.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 py-3 text-sm sm:gap-y-3">
                     <ClassInfo c={c} timezone={timezone} />
-                    <span className="flex items-center gap-4">
+                    <span className="flex items-center gap-4 max-sm:w-full max-sm:justify-between max-sm:ps-20">
                       <button type="button" className="font-medium text-brand hover:underline" onClick={() => setViewing(c)}>{t("{n} of {n2} booked", { n: c.clients.length, n2: c.capacity })}</button>
                       {canEdit && !c.cancelledAt && new Date(c.startsAt) > new Date() && <button type="button" className="font-medium text-red-700 hover:underline" onClick={() => setCancelling(c)}>{t("Cancel class")}</button>}
                     </span>
@@ -127,10 +127,10 @@ export function MyClassesPage({ me }: { me: Me }) {
             <Card key={day} title={weekday(day)} icon={<CalendarDays size={16} />} tone={i ? "gold" : "dark"}>
               <ul className="divide-y divide-line">
                 {classes.map((c) => (
-                  <li key={c.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
+                  <li key={c.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 py-3 text-sm sm:gap-y-3">
                     <ClassInfo c={c} timezone={me.user.timezone} />
                     {!c.cancelledAt && (
-                      <span className="flex items-center gap-3">
+                      <span className="flex items-center gap-3 max-sm:w-full max-sm:justify-between max-sm:ps-20">
                         <span className="text-muted">{c.booked ? t("You're booked") : c.placesLeft ? t("{n} places left", { n: c.placesLeft }) : t("Full")}</span>
                         {(c.booked || c.placesLeft > 0) && <Button variant={c.booked ? "plain" : "primary"} disabled={busy !== ""} onClick={() => change(c)}>{c.booked ? t("Cancel booking") : t("Book")}</Button>}
                       </span>

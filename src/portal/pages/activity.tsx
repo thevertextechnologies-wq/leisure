@@ -99,7 +99,7 @@ export function ActivityPage({ me }: { me: Me }) {
                       <li key={a.id} className="group relative flex gap-3 pb-4 text-sm last:pb-0 sm:gap-4">
                         <span aria-hidden className="absolute bottom-0 start-[1.1rem] top-9 w-0.5 bg-line group-last:hidden" />
                         <IconBox filled tone={toneOf(a.action)} className="relative rounded-full"><Icon size={16} /></IconBox>
-                        <div className="flex min-w-0 flex-1 flex-wrap items-start justify-between gap-x-4 gap-y-1 rounded-2xl px-2 py-1 transition group-hover:bg-gold-soft/60">
+                        <div className="flex min-w-0 flex-1 items-start justify-between gap-x-4 gap-y-1 rounded-2xl max-sm:flex-col sm:flex-wrap px-2 py-1 transition group-hover:bg-gold-soft/60">
                           <div className="min-w-0 max-w-full">
                             <p className="flex flex-wrap items-center gap-2"><b className="font-semibold">{describe(a.action)}</b>{a.times > 1 && <span className="rounded-full bg-navy/7 px-2 py-0.5 text-xs font-semibold tabular-nums"><bdi dir="ltr">×{a.times}</bdi></span>}</p>
                             {detail && <p className="mt-0.5 break-words text-ink/80">{detail}</p>}

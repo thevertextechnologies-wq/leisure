@@ -135,7 +135,7 @@ export function TrainingCard({ info, timezone, action, onOpen, className }: { in
         <ul className="mt-2 divide-y divide-line">
           {info.training.map((s) => (
             <li key={s.id} className="flex flex-wrap items-start gap-x-4 gap-y-1 py-3 text-sm">
-              <span className="min-w-0 grow basis-56"><span className="flex flex-wrap items-center gap-2 font-semibold">{s.title}<Badge tone={statuses[s.status][1]}>{statuses[s.status][0]}</Badge></span><span className="block text-muted">{[weekday(s.day), clock(s.startsAt, timezone), t("{n} min", { n: s.durationMinutes }), s.trainer && t("with {name}", { name: s.trainer.name }), s.weightKg && `${s.weightKg} kg`].filter(Boolean).join(", ")}</span>{s.notes && <span className="mt-1 block whitespace-pre-wrap break-words">{s.notes}</span>}</span>
+              <span className="min-w-0 grow basis-1/2 sm:basis-56"><span className="flex flex-wrap items-center gap-2 font-semibold">{s.title}<Badge tone={statuses[s.status][1]}>{statuses[s.status][0]}</Badge></span><span className="block text-muted">{[weekday(s.day), clock(s.startsAt, timezone), t("{n} min", { n: s.durationMinutes }), s.trainer && t("with {name}", { name: s.trainer.name }), s.weightKg && `${s.weightKg} kg`].filter(Boolean).join(", ")}</span>{s.notes && <span className="mt-1 block whitespace-pre-wrap break-words">{s.notes}</span>}</span>
               {onOpen && <TextButton onClick={() => onOpen(s)}>{t("View")}</TextButton>}
             </li>
           ))}

@@ -5,7 +5,7 @@ import { api, useApi } from "../api";
 import { t } from "../i18n";
 import { RemindButton, timeLeft } from "../components/subscription";
 import { DateInput } from "../components/calendar";
-import { Badge, Button, Card, cn, ConfirmModal, day, Empty, Field, Form, Input, KindBadge, Loading, minor, Modal, PageHeader, planLabel, Segmented, Select, shiftDay, today } from "../components/ui";
+import { Badge, Button, Card, cn, ConfirmModal, day, Empty, Field, Form, Input, KindBadge, Loading, minor, Modal, PageHeader, planLabel, Segmented, Select, shiftDay, today, usePhone } from "../components/ui";
 import { Link, navigate } from "../router";
 import { voucherNumber, description } from "./receipt";
 import type { Me, Payment, Period } from "../types";
@@ -17,15 +17,17 @@ export function PaymentTable({ payments, onVoid, linked = true }: { payments: Ro
   return (
     <ul className="divide-y divide-line">
       {payments.map((p) => (
-        <li key={p.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-3 text-sm">
-          <div className="min-w-0">
+        <li key={p.id} className="flex items-start justify-between gap-x-4 gap-y-1 py-3 text-sm sm:flex-wrap sm:items-center">
+          <div className="min-w-0 break-words">
             <div className="font-medium">{p.client ? <ClientName id={p.client.id} name={p.client.name} linked={linked} /> : description(p.description)} <KindBadge kind={p.kind} /> {p.voided && <Badge tone="grey">{t("Cancelled")}</Badge>}</div>
             <div className="text-muted"><bdi>{voucherNumber(p.number)}</bdi>, {day(p.paidOn)}, {t(paymentMethods[p.method])}{p.client && `, ${description(p.description)}`}</div>
           </div>
-          <div className="flex items-center gap-4">
+          <div className="flex shrink-0 items-center gap-4 max-sm:flex-col max-sm:items-end max-sm:gap-1">
             <span className={p.voided ? "tabular-nums text-muted line-through" : "font-semibold tabular-nums"}>{minor(p.amount, p.currency)}</span>
-            <Link href={`/payments/${p.id}`} className="font-medium text-brand hover:underline">{t("Receipt")}</Link>
-            {onVoid && !p.voided && <button type="button" className="font-medium text-red-700 hover:underline" onClick={() => onVoid(p)}>{t("Cancel")}</button>}
+            <span className="flex gap-4">
+              <Link href={`/payments/${p.id}`} className="font-medium text-brand hover:underline">{t("Receipt")}</Link>
+              {onVoid && !p.voided && <button type="button" className="font-medium text-red-700 hover:underline" onClick={() => onVoid(p)}>{t("Cancel")}</button>}
+            </span>
           </div>
         </li>
       ))}
@@ -124,9 +126,38 @@ function AccountTable({ me, rows, linked, onPay }: { me: Me; rows: AccountRow[];
   const { currency, timezone } = me.user;
   const amount = (value: number | null | undefined) => (value === null || value === undefined ? "–" : minor(value, currency));
   const now = today(timezone);
+  const phone = usePhone();
   return (
     <Card title={t("Every client's membership and money")} icon={<Wallet size={16} />} tone="dark">
-      {!rows.length ? <Empty>{t("No memberships yet.")}</Empty> : (
+      {!rows.length ? <Empty>{t("No memberships yet.")}</Empty> : phone ? (
+        <ul className="divide-y divide-line">
+          {rows.map((r) => {
+            const soon = !!r.end && r.active && r.end < shiftDay(now, 7);
+            return (
+              <li key={r.id} className="py-4 text-sm first:pt-1">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <ClientName id={r.id} name={r.name} linked={linked} className="block break-words font-semibold" />
+                    <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-muted">{r.period ? <>{planLabel(r.period.planName)} <KindBadge kind={r.period.kind} /></> : t("No plan")}{!r.active && <Badge>{t("Inactive")}</Badge>}</span>
+                  </div>
+                  {r.end && <div className="shrink-0 text-end text-xs"><span className="block text-muted">{t("Expires on")}</span><span className="block font-medium tabular-nums">{day(r.end)}</span>{r.active && <span className={cn("block", soon ? "font-medium text-red-700" : "text-muted")}>{timeLeft(r.end, timezone)}</span>}</div>}
+                </div>
+                <dl className="mt-2.5 grid grid-cols-3 gap-2 rounded-2xl bg-navy/4 px-3 py-2">
+                  {([[t("Price"), r.period ? amount(r.period.price * 100) : "–"], [t("Paid"), amount(r.period?.paid)], [t("Left to pay"), amount(Math.max(0, r.balance)), r.balance > 0]] as const).map(([label, value, open]) => (
+                    <div key={label} className="min-w-0"><dt className="text-xs text-muted">{label}</dt><dd className={cn("break-words text-xs font-semibold tabular-nums", open && "text-red-800")}>{value}</dd></div>
+                  ))}
+                </dl>
+                {(r.next || r.balance !== 0 || soon) && (
+                  <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs text-muted">{r.balance < 0 && <span className="block text-leaf-dark">{t("Credit {amount}", { amount: minor(-r.balance, currency) })}</span>}{r.next && <>{t("Next payment")}: <span className="font-medium tabular-nums text-ink"><bdi>{amount(r.next.amount)}</bdi></span>, <bdi>{day(r.next.on)}</bdi></>}</span>
+                    <span className="ms-auto flex gap-2">{soon && <RemindButton me={me} name={r.name} phone={r.phone} membership={{ endDate: r.end }} compact />}{r.balance > 0 && <Button onClick={() => onPay(r)}>{t("Pay")}</Button>}</span>
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
         <div className="overflow-x-auto">
           <table className="w-full min-w-[60rem] text-start text-sm">
             <thead className="text-xs text-muted"><tr>{[t("Client"), t("Membership"), t("Expires on"), t("Price"), t("Paid"), t("Left to pay"), t("Next payment"), ""].map((h, i) => <th key={i} scope="col" className={cn("px-2 pb-2 font-medium", i > 2 && i < 7 ? "text-end" : "text-start")}>{h}</th>)}</tr></thead>

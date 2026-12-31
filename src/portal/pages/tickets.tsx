@@ -37,8 +37,8 @@ export function TicketsPage({ me, openId }: { me: Me; openId?: string }) {
               <li key={ticket.id}>
                 <Link href={`/tickets/${ticket.id}`} className="-mx-2 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl px-2 py-3 text-sm transition hover:bg-gold-soft">
                   {!isClient && <Avatar name={ticket.client?.name ?? ticket.openedByName} url={ticket.client?.photoUrl ?? null} />}
-                  <span className="min-w-0 grow basis-52"><span className="block truncate font-semibold">#{ticket.number} {ticket.subject}</span><span className="block truncate text-muted">{[!isClient && (ticket.client?.name ?? t("{name} (team)", { name: ticket.openedByName })), t(ticket.category), ticket.assignee && t("for {name}", { name: ticket.assignee.name }), dateTime(ticket.updatedAt, me.user.timezone)].filter(Boolean).join(", ")}</span></span>
-                  <span className="flex flex-wrap gap-1.5">{!isClient && ticket.needsReply && <Badge tone="red">{t("Needs reply")}</Badge>}{ticket.priority && <PriorityBadge value={ticket.priority} />}<Badge tone={statuses[ticket.status][1]}>{statuses[ticket.status][0]}</Badge></span>
+                  <span className="min-w-0 grow basis-1/2 sm:basis-52"><span className="font-semibold max-sm:line-clamp-2 max-sm:break-words sm:block sm:truncate">#{ticket.number} {ticket.subject}</span><span className="block truncate text-muted">{[!isClient && (ticket.client?.name ?? t("{name} (team)", { name: ticket.openedByName })), t(ticket.category), ticket.assignee && t("for {name}", { name: ticket.assignee.name }), dateTime(ticket.updatedAt, me.user.timezone)].filter(Boolean).join(", ")}</span></span>
+                  <span className={cn("flex flex-wrap gap-1.5 max-sm:w-full", !isClient && "max-sm:ps-14")}>{!isClient && ticket.needsReply && <Badge tone="red">{t("Needs reply")}</Badge>}{ticket.priority && <PriorityBadge value={ticket.priority} />}<Badge tone={statuses[ticket.status][1]}>{statuses[ticket.status][0]}</Badge></span>
                 </Link>
               </li>
             ))}

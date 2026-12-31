@@ -19,13 +19,15 @@ function Entries({ rows, timezone, named, onEdit, onDelete }: { rows: Entry[]; t
     <ul className="divide-y divide-line">
       {rows.map((r) => (
         <li key={r.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-3 text-sm">
-          <span className="min-w-0 grow basis-56">
+          <span className="min-w-0 grow basis-2/5 sm:basis-56">
             <span className="flex flex-wrap items-center gap-2 font-semibold">{named ? r.person : day(r.day)}{named && r.role && <RoleBadge role={r.role} />}{r.late > 0 && <Badge tone="gold">{t("{duration} late", { duration: duration(r.late) })}</Badge>}{r.corrected && <Badge tone="blue">{t("Corrected")}</Badge>}{r.outOutside && <Badge tone="gold">{t("Clocked out elsewhere")}</Badge>}{r.missedClockOut && <Badge tone="red">{t("No clock-out")}</Badge>}</span>
             <span className="block text-muted">{[named && day(r.day), r.inLocation].filter(Boolean).join(", ")}</span>
           </span>
-          <span className="tabular-nums">{t("{from} to {until}", { from: clock(r.clockInAt, timezone), until: r.clockOutAt ? clock(r.clockOutAt, timezone) : r.missedClockOut ? "–" : t("now") })}</span>
-          <span className="w-24 text-end font-semibold tabular-nums">{r.minutes === null ? "" : duration(r.minutes)}</span>
-          {onEdit && onDelete && <span className="flex gap-3"><TextButton onClick={() => onEdit(r)}>{t("Correct times")}</TextButton><TextButton danger onClick={() => onDelete(r)}>{t("Delete")}</TextButton></span>}
+          <span className="flex items-center gap-4 max-sm:flex-col-reverse max-sm:items-end max-sm:gap-0 max-sm:self-start">
+            <span className="tabular-nums max-sm:text-muted">{t("{from} to {until}", { from: clock(r.clockInAt, timezone), until: r.clockOutAt ? clock(r.clockOutAt, timezone) : r.missedClockOut ? "–" : t("now") })}</span>
+            <span className="text-end font-semibold tabular-nums sm:w-24">{r.minutes === null ? "" : duration(r.minutes)}</span>
+          </span>
+          {onEdit && onDelete && <span className="flex gap-3 max-sm:w-full max-sm:gap-6"><TextButton onClick={() => onEdit(r)}>{t("Correct times")}</TextButton><TextButton danger onClick={() => onDelete(r)}>{t("Delete")}</TextButton></span>}
         </li>
       ))}
     </ul>
