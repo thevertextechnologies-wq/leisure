@@ -15,7 +15,7 @@ const stage = (daysLeft: number) => (daysLeft < 0 ? "over" : daysLeft <= 1 ? "1"
 /** Open money is said again every week, and at once when the amount changes. It goes away when everything is paid. */
 const DUE_DAYS = 7;
 
-async function refresh({ companyId, timezone, modules }: Session) {
+export async function refresh({ companyId, timezone, modules }: Pick<Session, "companyId" | "timezone" | "modules">) {
   const today = todayIn(timezone);
   const ending = await db.subscription.findMany({
     where: { companyId, client: { status: "ACTIVE" }, endDate: { gte: toDate(addDays(today, -NOTICE_DAYS)), lte: toDate(addDays(today, NOTICE_DAYS)) } },

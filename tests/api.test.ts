@@ -387,6 +387,9 @@ test("subscriptions by length: expiry, first payment, credit, renewal, notices",
   // Half was paid: the owner and the member both hear what is left, once.
   assert.deepEqual([await dues(owner), await dues(nadia)], [[[20000, false]], [[20000, true]]]);
   assert.equal(mine(await bell(owner))[0].read, false);
+  // The owner's phone says the same, for owners only.
+  const phone = async (cookie: string) => (await call("GET", "/news", { cookie })).data.news.filter((n: any) => n.title.includes("Nadia")).map((n: any) => n.title).sort();
+  assert.deepEqual([await phone(owner), await phone(nadia)], [["Membership of Nadia ends soon", "Nadia still has to pay"], []]);
   await db.subscription.updateMany({ where: { clientId: id }, data: { endDate: new Date(addDays(today, 1)) } });
   assert.equal((await bell(nadia)).unread, 1);
   await db.subscription.updateMany({ where: { clientId: id }, data: { endDate: new Date(addDays(today, -1)) } });

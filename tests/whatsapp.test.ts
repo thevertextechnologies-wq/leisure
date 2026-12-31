@@ -171,7 +171,7 @@ test("what the owner writes goes out before the reminders, and each message once
     const someone = await db.client.create({ data: { companyId: id, name, joinedOn: toDate(today) } });
     await db.whatsAppMessage.create({ data: { companyId: id, clientId: someone.id, fromClient: false, body: "Hi", delivery: "SENT", at: new Date() } });
   }
-  const everywhere = async () => (await get("/whatsapp/sent/everywhere")).messages.map((m: any) => m.client.name).sort();
+  const everywhere = async () => (await get("/news")).news.filter((n: any) => /WhatsApp message sent/.test(n.title)).map((n: any) => n.title.split("to ")[1]).sort();
   assert.deepEqual(await everywhere(), ["Second", "Zara Ahmed"]);
   assert.equal((await get("/whatsapp/sent")).messages.length, 1);
   await db.organizationMember.update({ where: { id: membership.id }, data: { role: "MANAGER" } });

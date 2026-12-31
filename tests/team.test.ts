@@ -288,6 +288,12 @@ test("chat and attachments stay with their members", async (t) => {
 
   const group = (await call("POST", "/chat", { cookie: owner, body: { userIds: [people.Mona.user, people.Rida.user], name: "Managers" } })).data.id;
   assert.equal(await status("GET", `/chat/${group}`, as("Tariq")), 404);
+  // The owner's phone tells of messages until they are read, and never of talks the owner is not in.
+  const phone = async (title: RegExp) => (await get("/news")).news.filter((n: any) => title.test(n.title)).map((n: any) => n.body);
+  assert.equal(await status("POST", `/chat/${group}/messages`, as("Mona"), { body: "Stock is here" }), 200);
+  assert.deepEqual([await phone(/Managers/), await phone(/^Rida/)], [["Stock is here"], []]);
+  await get(`/chat/${group}`);
+  assert.deepEqual(await phone(/Managers/), []);
   assert.equal(await status("POST", `/chat/${group}/members`, as("Tariq"), { userIds: [people.Tariq.user] }), 404);
   assert.equal(await status("DELETE", `/chat/${group}`, as("Rida")), 200);
   assert.equal(await status("GET", `/chat/${group}`, as("Rida")), 404);
@@ -295,6 +301,7 @@ test("chat and attachments stay with their members", async (t) => {
 
   // Tickets: the client opens files sent to them, not those on internal notes.
   const ticket = (await call("POST", "/tickets", { cookie: client, body: { subject: "Shower", body: "Cold" } })).data.id;
+  assert.deepEqual(await phone(/in ticket/), ["Shower: Cold"]);
   assert.equal(await upload(`/tickets/${ticket}/files`, as("Rida")), 200);
   assert.equal(await upload(`/tickets/${ticket}/files?internal=1`, as("Rida")), 200);
   const files = (await get(`/tickets/${ticket}/messages`, as("Rida"))).flatMap((m: any) => m.attachments.map((x: any) => x.id));

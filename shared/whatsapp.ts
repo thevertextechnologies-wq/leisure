@@ -17,11 +17,11 @@ export function whatsAppNumber(phone: string | null | undefined, country: string
 }
 
 export type Reminder = { name: string; organization: string; plan: string; currency: string; /** Minor units. */ amount: number; owed: number; /** The day it is due. */ on: string };
-const sum = (minor: number, currency: string) => `${currency} ${(minor / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+export const money = (minor: number, currency: string) => `${currency} ${(minor / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 /** 2026-12-25 → 25-Dec-2026 */
-const date = (day: string) => `${day.slice(8)}-${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][Number(day.slice(5, 7)) - 1]}-${day.slice(0, 4)}`;
+export const shortDate = (day: string) => `${day.slice(8)}-${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][Number(day.slice(5, 7)) - 1]}-${day.slice(0, 4)}`;
 export const reminderText = (r: Reminder) =>
-  `Hello ${r.name.trim().split(/\s+/)[0]}, this is a reminder from ${r.organization}.\n\nYour payment of ${sum(r.amount, r.currency)} for your membership (${r.plan}) is due tomorrow, ${date(r.on)}.${r.owed > 0 ? `\n${sum(r.owed, r.currency)} is also still open from before.` : ""}\n\nPlease pay at the front desk to continue your training. Thank you!`;
+  `Hello ${r.name.trim().split(/\s+/)[0]}, this is a reminder from ${r.organization}.\n\nYour payment of ${money(r.amount, r.currency)} for your membership (${r.plan}) is due tomorrow, ${shortDate(r.on)}.${r.owed > 0 ? `\n${money(r.owed, r.currency)} is also still open from before.` : ""}\n\nPlease pay at the front desk to continue your training. Thank you!`;
 
 /** Reminders go out in the daytime only. */
 export const reminderTimes = ["08:00", "09:00", "10:00", "11:00", "12:00", "13:00", "14:00", "15:00", "16:00", "17:00", "18:00", "19:00", "20:00"] as const;

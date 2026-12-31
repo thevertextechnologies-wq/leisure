@@ -1376,11 +1376,11 @@ import { z as z4 } from "zod";
 
 // shared/dates.ts
 var toDate = (day2) => /* @__PURE__ */ new Date(`${day2}T00:00:00.000Z`);
-var toDay = (date2) => date2.toISOString().slice(0, 10);
+var toDay = (date) => date.toISOString().slice(0, 10);
 function addDays(day2, days) {
-  const date2 = toDate(day2);
-  date2.setUTCDate(date2.getUTCDate() + days);
-  return toDay(date2);
+  const date = toDate(day2);
+  date.setUTCDate(date.getUTCDate() + days);
+  return toDay(date);
 }
 var daysBetween = (from, to) => Math.round((toDate(to).getTime() - toDate(from).getTime()) / 864e5);
 function periodEnd(start, months) {
@@ -1401,7 +1401,7 @@ function zonedTime(day2, time3, timezone) {
   const shown2 = Date.UTC(+parts.year, +parts.month - 1, +parts.day, +parts.hour, +parts.minute);
   return new Date(guess.getTime() - (shown2 - guess.getTime()));
 }
-var dayIn = (date2, timezone) => new Intl.DateTimeFormat("en-CA", { timeZone: timezone }).format(date2);
+var dayIn = (date, timezone) => new Intl.DateTimeFormat("en-CA", { timeZone: timezone }).format(date);
 function monthRange(param, timezone) {
   const month = param && /^\d{4}-(0[1-9]|1[0-2])$/.test(param) ? param : todayIn(timezone).slice(0, 7);
   const [y, m] = month.split("-").map(Number);
@@ -1607,12 +1607,12 @@ function whatsAppNumber(phone, country) {
   if (digits.startsWith(code) && !mobile.test(digits.slice(code.length))) return null;
   return /^[1-9]\d{9,14}$/.test(digits) ? digits : null;
 }
-var sum = (minor, currency) => `${currency} ${(minor / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-var date = (day2) => `${day2.slice(8)}-${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][Number(day2.slice(5, 7)) - 1]}-${day2.slice(0, 4)}`;
+var money = (minor, currency) => `${currency} ${(minor / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+var shortDate = (day2) => `${day2.slice(8)}-${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][Number(day2.slice(5, 7)) - 1]}-${day2.slice(0, 4)}`;
 var reminderText = (r) => `Hello ${r.name.trim().split(/\s+/)[0]}, this is a reminder from ${r.organization}.
 
-Your payment of ${sum(r.amount, r.currency)} for your membership (${r.plan}) is due tomorrow, ${date(r.on)}.${r.owed > 0 ? `
-${sum(r.owed, r.currency)} is also still open from before.` : ""}
+Your payment of ${money(r.amount, r.currency)} for your membership (${r.plan}) is due tomorrow, ${shortDate(r.on)}.${r.owed > 0 ? `
+${money(r.owed, r.currency)} is also still open from before.` : ""}
 
 Please pay at the front desk to continue your training. Thank you!`;
 var reminderTimes = ["08:00", "09:00", "10:00", "11:00", "12:00", "13:00", "14:00", "15:00", "16:00", "17:00", "18:00", "19:00", "20:00"];
@@ -1620,8 +1620,8 @@ var reminderTimes = ["08:00", "09:00", "10:00", "11:00", "12:00", "13:00", "14:0
 // server/modules/accounts.ts
 import { z as z7 } from "zod";
 function accountOf(subscriptions, payments, credits, today) {
-  const received = payments.reduce((sum2, p) => sum2 + (p.voidedAt ? 0 : p.amount), 0);
-  const given = credits.reduce((sum2, c) => sum2 + c.amount, 0);
+  const received = payments.reduce((sum, p) => sum + (p.voidedAt ? 0 : p.amount), 0);
+  const given = credits.reduce((sum, c) => sum + c.amount, 0);
   let left = received + given;
   const periods = [...subscriptions].sort((a, b) => a.startDate.getTime() - b.startDate.getTime()).map((s, i) => {
     const price2 = s.price * 100;
@@ -1735,20 +1735,16 @@ async function isLinked({ companyId }) {
   return { linked: link?.status === "CONNECTED" || link?.status === "RECONNECTING" };
 }
 var SENT_DAYS = 3;
-async function sentFrom(companyIds) {
+async function sentFrom(companyId) {
   const rows = await db.whatsAppMessage.findMany({
-    where: { companyId: { in: companyIds }, fromClient: false, delivery: { in: ["SENT", "DELIVERED", "READ", "FAILED"] }, at: { gte: new Date(Date.now() - SENT_DAYS * 864e5) } },
+    where: { companyId, fromClient: false, delivery: { in: ["SENT", "DELIVERED", "READ", "FAILED"] }, at: { gte: new Date(Date.now() - SENT_DAYS * 864e5) } },
     select: { id: true, body: true, media: true, delivery: true, reminderKey: true, at: true, client: { select: { id: true, name: true, photoUrl: true } } },
     orderBy: [{ at: "desc" }, { id: "desc" }],
     take: 60
   });
   return rows.map(({ body: body3, delivery, reminderKey, ...m }) => ({ ...m, body: body3.slice(0, 300), reminder: reminderKey !== null, failed: delivery === "FAILED" }));
 }
-var listSent = async ({ companyId }) => ({ companyId, messages: await sentFrom([companyId]) });
-async function listSentEverywhere({ userId }) {
-  const own = await db.organizationMember.findMany({ where: { userId, isActive: true, role: "OWNER", company: { NOT: { disabledModules: { has: "clients" } } } }, select: { companyId: true } });
-  return { userId, messages: await sentFrom(own.map((m) => m.companyId)) };
-}
+var listSent = async ({ companyId }) => ({ companyId, messages: await sentFrom(companyId) });
 var needWorker = async () => {
   const problem = await workerProblem();
   if (problem) throw new ApiError(409, problem);
@@ -2241,7 +2237,7 @@ async function listBoards(session) {
     orderBy: { createdAt: "asc" }
   });
   return boards.map((b) => {
-    const count = (lists) => lists.reduce((sum2, l) => sum2 + l.cards.length, 0);
+    const count = (lists) => lists.reduce((sum, l) => sum + l.cards.length, 0);
     return {
       id: b.id,
       name: b.name,
@@ -2880,7 +2876,7 @@ async function listPayments(session) {
     return { id, name: name2, phone, active: status2 === "ACTIVE", period, end: period?.endDate ?? null, received: account.received, balance: account.balance, next: status2 === "ACTIVE" ? account.next : null };
   });
   const month = addDays(today, 30);
-  const sum2 = (amounts) => amounts.reduce((a, b) => a + b, 0);
+  const sum = (amounts) => amounts.reduce((a, b) => a + b, 0);
   return {
     clients: accounts.filter((a) => a.active).map(({ id, name: name2, phone }) => ({ id, name: name2, phone })),
     payments: payments.map((p) => ({ ...shape3(p), kind: p.taking?.kind ?? null, client: p.client })),
@@ -2888,13 +2884,13 @@ async function listPayments(session) {
     /** Every client with a membership or money, the first to end on top. */
     accounts: accounts.filter((a) => a.period || a.balance || a.received).sort((a, b) => (a.end ?? "9").localeCompare(b.end ?? "9")),
     totals: {
-      received: sum2(accounts.map((a) => a.received)),
-      due: sum2(accounts.map((a) => Math.max(0, a.balance))),
-      credit: sum2(accounts.map((a) => Math.max(0, -a.balance))),
+      received: sum(accounts.map((a) => a.received)),
+      due: sum(accounts.map((a) => Math.max(0, a.balance))),
+      credit: sum(accounts.map((a) => Math.max(0, -a.balance))),
       /** From memberships that end within 30 days, if they renew at the same price. */
-      expected: sum2(accounts.map((a) => a.next && a.end >= today && a.end <= month ? a.next.amount : 0)),
+      expected: sum(accounts.map((a) => a.next && a.end >= today && a.end <= month ? a.next.amount : 0)),
       /** Ended and not renewed: what a renewal would bring. */
-      lapsed: sum2(accounts.map((a) => a.next && a.end < today ? a.next.amount : 0))
+      lapsed: sum(accounts.map((a) => a.next && a.end < today ? a.next.amount : 0))
     }
   };
 }
@@ -3133,7 +3129,7 @@ async function listClients(session) {
   const withMoney = session.modules.includes("payments");
   return clients.map((c) => ({ ...summary(c, today), balance: withMoney ? accountFor(c, today).balance : 0 }));
 }
-async function money(session, client) {
+async function money2(session, client) {
   const account = accountFor(client, todayIn(session.timezone));
   const on = session.modules.includes("payments");
   const [payments, credits] = on ? await Promise.all([clientPayments(session, client.id), db.creditEntry.findMany({ where: { clientId: client.id, companyId: session.companyId }, select: { id: true, amount: true, reason: true, byName: true, createdAt: true }, orderBy: { createdAt: "desc" } })]) : [[], []];
@@ -3145,7 +3141,7 @@ async function getClient(session, id) {
   if (!client) throw new ApiError(404, "Client not found");
   const files = (kind) => client.files.filter((f) => f.kind === kind).map(({ kind: _kind, ...f }) => f);
   return {
-    ...await money(session, client),
+    ...await money2(session, client),
     visits: await visits(session, id),
     ...summary(client, todayIn(session.timezone)),
     gender: client.gender,
@@ -3169,7 +3165,7 @@ async function getOwnProfile(session) {
   const { name: name2, email, phone, photoUrl, joinedOn, membership } = summary(client, todayIn(session.timezone));
   const { phone: orgPhone, address: orgAddress } = await db.company.findUniqueOrThrow({ where: { id: session.companyId } });
   return {
-    ...await money(session, client),
+    ...await money2(session, client),
     visits: await visits(session, client.id),
     trainer: client.trainer,
     goal: client.goal,
@@ -3469,7 +3465,7 @@ async function getStore(session) {
   const rows = await db.$queryRaw`
     SELECT to_char("createdAt" AT TIME ZONE 'UTC' AT TIME ZONE ${timezone}, 'YYYY-MM-DD') AS "day", "method"::text AS "method", SUM("amount") AS "amount", -SUM("change") AS "units"
     FROM "StockMovement" WHERE "companyId" = ${companyId} AND "kind" IN ('SOLD', 'RETURNED') AND "createdAt" >= ${from} GROUP BY 1, 2`;
-  const total = (test) => rows.filter(test).reduce((sum2, r) => ({ amount: sum2.amount + Number(r.amount), units: sum2.units + Number(r.units) }), { amount: 0, units: 0 });
+  const total = (test) => rows.filter(test).reduce((sum, r) => ({ amount: sum.amount + Number(r.amount), units: sum.units + Number(r.units) }), { amount: 0, units: 0 });
   const best = await db.stockMovement.groupBy({
     by: ["productId"],
     where: { companyId, kind: { in: ["SOLD", "RETURNED"] }, createdAt: { gte: zonedTime(addDays(today, -29), "00:00", timezone) } },
@@ -3535,7 +3531,7 @@ async function getReports(session) {
   return {
     ...growth,
     hours,
-    visits: hours.reduce((sum2, h) => sum2 + h.count, 0),
+    visits: hours.reduce((sum, h) => sum + h.count, 0),
     visitors: visitors.length,
     visitDays: VISIT_DAYS
   };
@@ -3573,8 +3569,8 @@ async function getIncome(session, today) {
   const month = `${today.slice(0, 7)}-01`;
   const lastMonth = `${addDays(month, -1).slice(0, 7)}-01`;
   const sameDay = [addDays(lastMonth, Number(today.slice(8)) - 1), addDays(month, -1)].sort()[0];
-  const sum2 = async (from, to) => (await db.payment.aggregate({ where: { companyId: session.companyId, voidedAt: null, paidOn: { gte: toDate(from), lte: toDate(to) } }, _sum: { amount: true } }))._sum.amount ?? 0;
-  const [current, previous] = await Promise.all([sum2(month, today), sum2(lastMonth, sameDay)]);
+  const sum = async (from, to) => (await db.payment.aggregate({ where: { companyId: session.companyId, voidedAt: null, paidOn: { gte: toDate(from), lte: toDate(to) } }, _sum: { amount: true } }))._sum.amount ?? 0;
+  const [current, previous] = await Promise.all([sum(month, today), sum(lastMonth, sameDay)]);
   return { month: current, previous };
 }
 var expiringDocuments = (session, today) => {
@@ -3589,7 +3585,7 @@ async function getDashboard(session) {
   const withClients = modules.includes("clients");
   const isManager = MANAGERS.includes(role);
   const week = when(COACHES.includes(role) && modules.includes("training"), () => listTraining(session, today));
-  const [clients, visits2, income, money2, classes, training, cards, waiting, urgent, documents, onDuty, unread, locations, store2] = await Promise.all([
+  const [clients, visits2, income, money3, classes, training, cards, waiting, urgent, documents, onDuty, unread, locations, store2] = await Promise.all([
     when(isDesk2 && withClients, () => getClientStats(session)),
     when(isDesk2 && modules.includes("checkins"), () => getVisits(session, today)),
     when(REPORTS.includes(role) && modules.includes("payments"), () => getIncome(session, today)),
@@ -3629,12 +3625,12 @@ async function getDashboard(session) {
   alert(waiting, "high", (n) => `${plural(n, "client")} waiting for a reply`, "Answer their tickets", "/tickets");
   alert(cards?.filter((c) => c.overdue).length, "high", (n) => `${plural(n, "task")} of yours overdue`, "Finish or move the due date", "/boards");
   alert(documents, "high", (n) => `Documents of ${plural(n, "staff member")} expire`, "Within 30 days, or already expired", "/staff");
-  alert(money2?.owing, "medium", (n) => `${plural(n, "client")} still to pay`, "Open payments to see the amounts", "/payments");
+  alert(money3?.owing, "medium", (n) => `${plural(n, "client")} still to pay`, "Open payments to see the amounts", "/payments");
   alert(store2?.out, "medium", (n) => `${plural(n, "product")} out of stock`, "Order more, or hide them", "/products");
   alert(store2?.low, "medium", (n) => `${plural(n, "product")} running low`, "Only a few pieces left", "/products");
   alert(clients?.counts.expiring, "medium", (n) => `${plural(n, "membership")} ending within 7 days`, "Call them to renew", "/clients");
   alert(unread, "info", (n) => plural(n, "unread message"), "From your team", "/chat");
-  return { clients, visits: visits2, income, money: money2, classes, training, cards, onDuty, alerts, myClients, sessionDays, trainers, store: store2 };
+  return { clients, visits: visits2, income, money: money3, classes, training, cards, onDuty, alerts, myClients, sessionDays, trainers, store: store2 };
 }
 async function getCommandCentre(session) {
   const { companyId, modules, role } = session;
@@ -3924,6 +3920,50 @@ async function deletePlan(session, id) {
     await tx.membershipPlan.delete({ where: { id } });
     await audit(tx, session, "plan.delete", id, plan.name);
   });
+}
+
+// server/modules/news.ts
+var DAYS = 3;
+var MOST = 60;
+async function listNews({ userId }) {
+  const own = await db.organizationMember.findMany({ where: { userId, isActive: true, role: "OWNER" }, select: { company: true } });
+  const all = await Promise.all(own.map(({ company }) => newsOf(userId, { companyId: company.id, timezone: company.timezone, modules: enabledModules(company.disabledModules, company.kind) }, company)));
+  return { userId, news: all.flat().sort((a, b) => b.at.getTime() - a.at.getTime()).slice(0, MOST) };
+}
+async function newsOf(userId, scope, { name: from, currency }) {
+  const { companyId, modules } = scope;
+  const since = new Date(Date.now() - DAYS * 864e5);
+  const newest = { orderBy: { createdAt: "desc" }, take: MOST };
+  await refresh(scope);
+  const [notices, sent, chat, tickets] = await Promise.all([
+    db.notice.findMany({ where: { userId, companyId, readAt: null, createdAt: { gte: since } }, include: { client: { select: { name: true } } }, ...newest }),
+    modules.includes("clients") ? sentFrom(companyId) : [],
+    modules.includes("chat") ? db.chatMember.findMany({
+      where: { userId, room: { companyId } },
+      select: { lastReadAt: true, room: { select: { kind: true, name: true, messages: { where: { createdAt: { gte: since }, OR: [{ senderId: null }, { senderId: { not: userId } }] }, ...newest } } } }
+    }) : [],
+    modules.includes("tickets") ? db.ticketMessage.findMany({ where: { fromTeam: false, internal: false, createdAt: { gte: since }, ticket: { companyId, needsReply: true, status: { not: "RESOLVED" } } }, include: { ticket: { select: { number: true, subject: true } } }, ...newest }) : []
+  ]);
+  return [
+    ...notices.map((n) => ({ id: n.id, from, at: n.createdAt, ...sentence(n.kind, n.client.name, n.endDate ? shortDate(toDay(n.endDate)) : "", money(n.amount ?? 0, currency)) })),
+    ...sent.map((m) => ({ id: m.id, from, at: m.at, title: m.failed ? `WhatsApp message to ${m.client.name} was not sent` : m.reminder ? `Payment reminder sent to ${m.client.name}` : `WhatsApp message sent to ${m.client.name}`, body: m.body || "File" })),
+    ...chat.flatMap(({ lastReadAt, room }) => room.messages.filter((m) => m.createdAt > lastReadAt).map((m) => ({ id: m.id, from, at: m.createdAt, title: room.kind === "DIRECT" ? m.senderName : `${m.senderName}, ${room.kind === "TEAM" ? "Everyone" : room.name ?? "Group"}`, body: m.body.slice(0, 300) || "File" }))),
+    ...tickets.map((m) => ({ id: m.id, from, at: m.createdAt, title: `${m.authorName} wrote in ticket ${m.ticket.number}`, body: `${m.ticket.subject}: ${m.body.slice(0, 300) || "File"}` }))
+  ];
+}
+function sentence(kind, name2, date, amount2) {
+  switch (kind) {
+    case "EXPIRING":
+      return { title: `Membership of ${name2} ends soon`, body: `It ends on ${date}.` };
+    case "EXPIRED":
+      return { title: `Membership of ${name2} ended`, body: `It ended on ${date}.` };
+    case "NEW_CLIENT":
+      return { title: `New client: ${name2}`, body: `Membership until ${date}.` };
+    case "RENEWED":
+      return { title: `${name2} renewed`, body: `Membership until ${date}.` };
+    case "DUE":
+      return { title: `${name2} still has to pay`, body: `${amount2} is open.` };
+  }
 }
 
 // server/ai.ts
@@ -4478,6 +4518,7 @@ var routes = [
   { method: "DELETE", pattern: "/auth/photo", access: "any", handle: ({ session }) => setOwnPhoto(session, null) },
   { method: "GET", pattern: "/badges", access: TEAM, handle: ({ session }) => getBadges(session) },
   { method: "GET", pattern: "/notices", access: "any", handle: ({ session }) => listNotices(session) },
+  { method: "GET", pattern: "/news", access: "any", handle: ({ session }) => listNews(session) },
   { method: "POST", pattern: "/notices/read", access: "any", handle: ({ session }) => readNotices(session) },
   { method: "GET", pattern: "/attachments/:id", access: "any", handle: ({ session, params }) => openAttachment(session, params.id) },
   // Organizations
@@ -4532,7 +4573,6 @@ var routes = [
   // WhatsApp of the organization: the owner's phone, so only the owner
   { method: "GET", pattern: "/whatsapp", module: "clients", access: OWNER, handle: ({ session }) => getWhatsApp(session) },
   { method: "GET", pattern: "/whatsapp/sent", module: "clients", access: OWNER, handle: ({ session }) => listSent(session) },
-  { method: "GET", pattern: "/whatsapp/sent/everywhere", access: OWNER, handle: ({ session }) => listSentEverywhere(session) },
   { method: "GET", pattern: "/whatsapp/link", module: "clients", access: OWNER, handle: ({ session }) => isLinked(session) },
   { method: "POST", pattern: "/whatsapp/link", module: "clients", access: OWNER, handle: ({ session }) => startLink(session) },
   { method: "DELETE", pattern: "/whatsapp/link", module: "clients", access: OWNER, handle: ({ session }) => endLink(session) },

@@ -22,6 +22,7 @@ import * as payments from "./modules/payments.js";
 import * as products from "./modules/products.js";
 import * as plans from "./modules/plans.js";
 import { addCredit, creditInput } from "./modules/accounts.js";
+import { listNews } from "./modules/news.js";
 import { listNotices, readNotices } from "./modules/notices.js";
 import { aiReady } from "./ai.js";
 import * as assistant from "./modules/assistant.js";
@@ -128,6 +129,7 @@ export const routes: Route[] = [
   { method: "DELETE", pattern: "/auth/photo", access: "any", handle: ({ session }) => files.setOwnPhoto(session, null) },
   { method: "GET", pattern: "/badges", access: TEAM, handle: ({ session }) => getBadges(session) },
   { method: "GET", pattern: "/notices", access: "any", handle: ({ session }) => listNotices(session) },
+  { method: "GET", pattern: "/news", access: "any", handle: ({ session }) => listNews(session) },
   { method: "POST", pattern: "/notices/read", access: "any", handle: ({ session }) => readNotices(session) },
   { method: "GET", pattern: "/attachments/:id", access: "any", handle: ({ session, params }) => openAttachment(session, params.id) },
 
@@ -189,7 +191,6 @@ export const routes: Route[] = [
   // WhatsApp of the organization: the owner's phone, so only the owner
   { method: "GET", pattern: "/whatsapp", module: "clients", access: OWNER, handle: ({ session }) => whatsapp.getWhatsApp(session) },
   { method: "GET", pattern: "/whatsapp/sent", module: "clients", access: OWNER, handle: ({ session }) => whatsapp.listSent(session) },
-  { method: "GET", pattern: "/whatsapp/sent/everywhere", access: OWNER, handle: ({ session }) => whatsapp.listSentEverywhere(session) },
   { method: "GET", pattern: "/whatsapp/link", module: "clients", access: OWNER, handle: ({ session }) => whatsapp.isLinked(session) },
   { method: "POST", pattern: "/whatsapp/link", module: "clients", access: OWNER, handle: ({ session }) => whatsapp.startLink(session) },
   { method: "DELETE", pattern: "/whatsapp/link", module: "clients", access: OWNER, handle: ({ session }) => whatsapp.endLink(session) },
